@@ -1,46 +1,10 @@
 {
   "product": "Windows 11 Pro Simulator",
-  "version": "1.1.0",
-  "title": "Balíček aplikací a vylepšení",
+  "version": "1.1.1",
+  "title": "Drobné vydání",
   "releaseDate": "2026-12-17",
   "releaseNotes": [
-    "Přidány aplikace Microsoft To Do, Microsoft Designer a PowerToys do katalogu Microsoft Store.",
-    "Windows Update kontroluje čísla verzí a zobrazuje poznámky k vydání.",
-    "Manifest přidává pouze bezpečná data a odkazy; nespouští kód z JSON souboru."
+    "Drobné údržbové vydání bez změn funkcí a aplikací."
   ],
-  "apps": [
-    {
-      "id": "microsoft-todo-update",
-      "name": "Microsoft To Do",
-      "category": "Produktivita",
-      "icon": "https://img.icons8.com/color/96/microsoft-to-do-2019.png",
-      "fallback": "TD",
-      "color": "#3978D4",
-      "desktop": false,
-      "pinned": false,
-      "webUrl": "https://to-do.office.com/tasks/"
-    },
-    {
-      "id": "microsoft-designer-update",
-      "name": "Microsoft Designer",
-      "category": "Kancelář, tvorba a grafika",
-      "icon": "https://img.icons8.com/color/96/microsoft.png",
-      "fallback": "DS",
-      "color": "#7C3AED",
-      "desktop": false,
-      "pinned": false,
-      "webUrl": "https://designer.microsoft.com/"
-    },
-    {
-      "id": "powertoys-update",
-      "name": "PowerToys",
-      "category": "Vývoj a nástroje",
-      "icon": "https://img.icons8.com/color/96/microsoft.png",
-      "fallback": "PT",
-      "color": "#7C3AED",
-      "desktop": false,
-      "pinned": false,
-      "webUrl": "https://learn.microsoft.com/windows/powertoys/"
-    }
-  ]
+  "apps": []
 }
