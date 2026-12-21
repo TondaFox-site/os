@@ -1,0 +1,1263 @@
+<!DOCTYPE html>
+<html lang="cs" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Microsoft Store — Komunitní katalog & Vývojářské studio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg-app: #1c1c1c;
+      --bg-rail: #151515;
+      --bg-header: rgba(26, 26, 26, 0.92);
+      --bg-panel: #181818;
+      --bg-card: #252525;
+      --bg-card-hover: #2f2f2f;
+      --bg-input: #171717;
+      --border: rgba(255, 255, 255, 0.09);
+      --text-main: #f3f3f3;
+      --text-muted: #a6a6a6;
+      --accent: #0078d4;
+      --accent-hover: #1a86dc;
+    }
+    html.light {
+      --bg-app: #f3f5f9;
+      --bg-rail: #e9edf4;
+      --bg-header: rgba(243, 245, 249, 0.92);
+      --bg-panel: #eef1f7;
+      --bg-card: #ffffff;
+      --bg-card-hover: #f7f9fc;
+      --bg-input: #ffffff;
+      --border: rgba(15, 23, 42, 0.12);
+      --text-main: #0f172a;
+      --text-muted: #475569;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg-app);
+      color: var(--text-main);
+      height: 100vh;
+      overflow: hidden;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+    .win-rail { background: var(--bg-rail); border-color: var(--border); }
+    .win-header { background: var(--bg-header); border-color: var(--border); backdrop-filter: blur(18px); }
+    .win-panel { background: var(--bg-panel); border-color: var(--border); }
+    .win-card { background: var(--bg-card); border-color: var(--border); }
+    .win-card-hover:hover { background: var(--bg-card-hover); }
+    .win-input { background: var(--bg-input); border-color: var(--border); color: var(--text-main); }
+    .win-muted { color: var(--text-muted); }
+    .win-accent { background: var(--accent); }
+    .win-accent:hover { background: var(--accent-hover); }
+    .scrollbar-thin::-webkit-scrollbar { width: 8px; height: 8px; }
+    .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: rgba(128,128,128,0.32); border-radius: 999px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb:hover { background: rgba(128,128,128,0.5); }
+    .code-editor {
+      font-family: "Cascadia Code", "Consolas", ui-monospace, SFMono-Regular, monospace;
+      tab-size: 2;
+    }
+    .line-clamp-2 {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+  </style>
+</head>
+<body class="flex h-screen select-none">
+
+  <!-- Levá navigace -->
+  <aside class="w-16 md:w-20 shrink-0 win-rail border-r flex flex-col items-center py-4 gap-2 z-20">
+    <div onclick="switchTab('home')" class="cursor-pointer w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-600 flex items-center justify-center shadow-lg mb-3" title="Microsoft Store">
+      <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M7 6V5a5 5 0 0 1 10 0v1h3a1 1 0 0 1 1 1v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a1 1 0 0 1 1-1h3zm2 0h6V5a3 3 0 0 0-6 0v1z"/>
+      </svg>
+    </div>
+
+    <button data-nav="home" class="nav-btn w-14 py-2.5 rounded-xl flex flex-col items-center gap-1 text-[11px] transition">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z"/></svg>
+      <span>Domů</span>
+    </button>
+
+    <button data-nav="apps" class="nav-btn w-14 py-2.5 rounded-xl flex flex-col items-center gap-1 text-[11px] transition">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+      <span>Aplikace</span>
+    </button>
+
+    <button data-nav="publish" class="nav-btn w-14 py-2.5 rounded-xl flex flex-col items-center gap-1 text-[11px] transition">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+      <span>Publikovat</span>
+    </button>
+
+    <button data-nav="myapps" class="nav-btn w-14 py-2.5 rounded-xl flex flex-col items-center gap-1 text-[11px] transition">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      <span>Moje apky</span>
+    </button>
+
+    <button data-nav="settings" class="nav-btn w-14 py-2.5 rounded-xl flex flex-col items-center gap-1 text-[11px] transition">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <span>Nastavení</span>
+    </button>
+
+    <div class="mt-auto flex flex-col items-center gap-2">
+      <button id="themeQuickBtn" onclick="toggleTheme()" class="w-11 h-11 rounded-xl hover:bg-white/10 flex items-center justify-center win-muted transition" title="Přepnout světlý / tmavý režim">
+        <span id="themeIcon">☀️</span>
+      </button>
+      <button id="refreshCatalogBtn" class="w-11 h-11 rounded-xl hover:bg-white/10 flex items-center justify-center win-muted transition" title="Obnovit katalog z GitHubu">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Hlavní oblast + Pravý panel -->
+  <div class="flex-1 flex flex-col min-w-0">
+
+    <!-- Horní lišta -->
+    <header class="h-14 shrink-0 px-5 flex items-center gap-4 border-b win-header z-10">
+      <div class="flex items-center gap-2 text-sm font-semibold shrink-0">
+        <span>Microsoft Store</span>
+        <span class="px-2 py-0.5 text-[10px] rounded-full bg-blue-500/20 text-blue-400 border border-blue-400/25">GitHub Web</span>
+      </div>
+
+      <div class="relative flex-1 max-w-xl mx-auto flex items-center">
+        <svg class="w-4 h-4 win-muted absolute left-3.5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+        <input id="searchInput" type="text" placeholder="Hledat aplikace, vývojáře, kategorie... (zkratka /)"
+               class="w-full win-input border rounded-full pl-10 pr-16 py-1.5 text-sm focus:outline-none focus:border-blue-500 transition" />
+        <button id="clearSearchBtn" onclick="clearSearch()" class="hidden absolute right-3 text-xs win-muted hover:opacity-100">Vymazat</button>
+      </div>
+
+      <div id="catalogStatus" class="text-xs win-muted hidden sm:flex items-center gap-1.5 shrink-0">
+        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+        <span>Katalog připraven</span>
+      </div>
+    </header>
+
+    <!-- Obsah -->
+    <div class="flex-1 flex min-h-0">
+
+      <!-- Hlavní rolovatelný panel -->
+      <main id="mainView" class="flex-1 overflow-y-auto scrollbar-thin p-5 md:p-6 space-y-6 select-text"></main>
+
+      <!-- Pravý panel -->
+      <aside class="w-72 xl:w-80 shrink-0 border-l win-panel overflow-y-auto scrollbar-thin p-4 space-y-4 hidden lg:block">
+        <div class="rounded-2xl p-4 bg-gradient-to-br from-blue-600/20 via-indigo-600/10 to-transparent border border-blue-400/25">
+          <div class="text-xs uppercase tracking-wider text-blue-400 font-semibold mb-1">Sandbox & Antivir</div>
+          <p class="text-xs win-muted leading-relaxed">
+            Aplikace ostatních můžeš <strong class="text-current">spustit v sandboxu</strong>. U simulovaných virů (<code class="text-amber-400">vir:boot</code>, <code class="text-amber-400">vir:spyware</code>) tě antivir jen upozorní — nic se nesmaže.
+          </p>
+        </div>
+
+        <div class="rounded-2xl p-4 win-card border space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-semibold">Kategorie</h3>
+            <button onclick="setFilterCategory('Vše')" class="text-xs text-blue-400 hover:underline">Vše</button>
+          </div>
+          <div id="rightCategories" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <div class="rounded-2xl p-4 win-card border space-y-3">
+          <h3 class="text-sm font-semibold">Výchozí & Nové</h3>
+          <div id="rightFeaturedList" class="space-y-2"></div>
+        </div>
+
+        <div class="rounded-2xl p-4 win-card border space-y-2">
+          <h3 class="text-sm font-semibold">Stav repozitáře</h3>
+          <div class="text-xs win-muted space-y-1">
+            <div>Repo: <span class="font-mono" id="cfgRepoLabel">tondafox-site/os</span></div>
+            <div>Cesta: <span class="font-mono" id="cfgFolderLabel">windows11/exestore</span></div>
+            <div>Aplikací celkem: <span id="statCount" class="font-semibold">0</span></div>
+            <div>Limit nahrávání: <span class="font-semibold">20 MB</span></div>
+          </div>
+          <button onclick="switchTab('publish')" class="w-full mt-2 py-2 rounded-lg win-accent text-white text-xs font-semibold transition">
+            + Nahrát novou aplikaci
+          </button>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Modal: Sandbox spuštění aplikace + Antivirové varování -->
+  <div id="runnerModal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="w-full max-w-5xl h-[86vh] win-card border rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+      <div class="h-12 px-4 border-b flex items-center gap-3" style="border-color: var(--border);">
+        <img id="runnerIcon" src="" alt="" class="w-6 h-6 rounded object-cover bg-white/10" />
+        <div class="flex-1 min-w-0">
+          <div id="runnerTitle" class="text-sm font-semibold truncate">Aplikace</div>
+          <div id="runnerSubtitle" class="text-[11px] win-muted truncate">Izolovaný sandbox • Bez mazání dat</div>
+        </div>
+        <span id="runnerVirusBadge" class="hidden px-2.5 py-1 rounded-full text-[11px] font-semibold bg-rose-500/20 text-rose-300 border border-rose-500/40"></span>
+        <button onclick="closeRunner()" class="px-3 py-1 rounded-lg bg-white/10 hover:bg-rose-600 text-xs font-semibold transition">Zavřít</button>
+      </div>
+
+      <div id="runnerAntivirusBanner" class="hidden px-4 py-3 bg-rose-950/90 border-b border-rose-500/40 flex flex-wrap items-center gap-3 justify-between">
+        <div class="flex items-start gap-3">
+          <div class="w-8 h-8 rounded-lg bg-rose-500/25 flex items-center justify-center text-rose-300 shrink-0 text-lg">⚠️</div>
+          <div>
+            <div class="text-sm font-semibold text-rose-200" id="avBannerTitle">Zabezpečení: Detekován simulovaný vir</div>
+            <div class="text-xs text-rose-100/80" id="avBannerDesc"></div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="closeRunner()" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white">Zastavit aplikaci</button>
+          <button onclick="dismissAvAndRun()" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white">Ignorovat a spustit</button>
+        </div>
+      </div>
+
+      <div id="runnerSimulatedWipeBanner" class="hidden px-4 py-2.5 bg-amber-900/80 border-b border-amber-400/40 text-amber-100 text-xs font-medium flex items-center justify-between gap-2">
+        <span id="wipeBannerText"></span>
+        <button onclick="this.parentElement.classList.add('hidden')" class="px-2 py-0.5 rounded bg-black/30 hover:bg-black/50">OK</button>
+      </div>
+
+      <iframe id="runnerFrame" sandbox="allow-scripts allow-forms allow-modals" class="flex-1 w-full bg-white"></iframe>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-5 right-5 z-[60] hidden max-w-sm px-4 py-3 rounded-xl border shadow-2xl text-sm text-white"></div>
+
+  <script>
+    const MAX_UPLOAD_BYTES = 20 * 1024 * 1024; // 20 MB
+
+    const DEFAULT_GH = {
+      owner: localStorage.getItem('win_store_gh_owner') || 'tondafox-site',
+      repo: localStorage.getItem('win_store_gh_repo') || 'os',
+      branch: localStorage.getItem('win_store_gh_branch') || 'main',
+      folder: localStorage.getItem('win_store_gh_folder') || 'windows11/exestore'
+    };
+
+    const FORBIDDEN_PINS = new Set(['1234', '4321', '0000', '1111', '2222', '3333', '4444', '5555', '6666', '7777', '8888', '9999', '123456', '654321', '000000']);
+
+    const VIRUS_SIGNATURES = [
+      { key: 'boot', label: 'vir:boot', severity: 'Kritická', wipesData: true, desc: 'Simulovaný bootovací virus.' },
+      { key: 'ransomware', label: 'vir:ransomware', severity: 'Kritická', wipesData: true, desc: 'Simulovaný ransomware.' },
+      { key: 'wiper', label: 'vir:wiper', severity: 'Kritická', wipesData: true, desc: 'Simulovaný wiper virus.' },
+      { key: 'spyware', label: 'vir:spyware', severity: 'Vysoká', wipesData: false, desc: 'Simulovaný spyware.' },
+      { key: 'trojan', label: 'vir:trojan', severity: 'Vysoká', wipesData: false, desc: 'Simulovaný trojský kůň.' },
+      { key: 'adware', label: 'vir:adware', severity: 'Střední', wipesData: false, desc: 'Simulovaný adware.' },
+      { key: 'worm', label: 'vir:worm', severity: 'Vysoká', wipesData: true, desc: 'Simulovaný červ.' }
+    ];
+
+    const ICON_PRESETS = [
+      { label: 'Aplikace', url: 'https://img.icons8.com/fluent/96/application.png' },
+      { label: 'Hra', url: 'https://img.icons8.com/fluent/96/controller.png' },
+      { label: 'Kód', url: 'https://img.icons8.com/fluent/96/code.png' },
+      { label: 'Hudba', url: 'https://img.icons8.com/fluent/96/musical-notes.png' },
+      { label: 'Fotky', url: 'https://img.icons8.com/fluent/96/stack-of-photos.png' },
+      { label: 'Terminál', url: 'https://img.icons8.com/fluent/96/console.png' },
+      { label: 'Štít', url: 'https://img.icons8.com/fluent/96/security-checked.png' },
+      { label: 'Raketa', url: 'https://img.icons8.com/fluent/96/rocket.png' },
+      { label: 'Cloud', url: 'https://img.icons8.com/fluent/96/cloud.png' },
+      { label: 'Země', url: 'https://img.icons8.com/fluent/96/globe.png' }
+    ];
+
+    // Více výchozích aplikací (všechny čisté, bez virů, Od: windows_sim LLC)
+    const BUILTIN_APPS = [
+      {
+        id: 'builtin-notes',
+        name: 'Poznámkový blok Pro',
+        developer: 'windows_sim LLC',
+        version: '2.4.0',
+        isBeta: false,
+        releaseDate: '2026-01-12',
+        category: 'Produktivita',
+        description: 'Rychlý poznámkový editor s počítadlem znaků, exportem do TXT a čistým rozhraním.',
+        icon: 'https://img.icons8.com/fluent/96/notepad.png',
+        isBuiltin: true,
+        source: `<!DOCTYPE html><html lang="cs"><head><meta charset="utf-8"><style>body{margin:0;background:#1b1b1b;color:#eee;font-family:Segoe UI,sans-serif;display:flex;flex-direction:column;height:100vh}header{padding:10px 16px;background:#252525;border-bottom:1px solid #333;display:flex;justify-content:space-between;align-items:center}textarea{flex:1;background:#1b1b1b;color:#fff;border:0;padding:16px;font-size:15px;resize:none;outline:none}button{background:#0078d4;color:#fff;border:0;padding:6px 12px;border-radius:6px;cursor:pointer}</style></head><body><header><b>Poznámkový blok Pro</b><div style="display:flex;gap:12px;align-items:center"><span id="cnt">0 znaků</span><button onclick="dl()">Uložit .txt</button></div></header><textarea id="t" placeholder="Začni psát..." oninput="cnt.textContent=this.value.length+' znaků'"></textarea><script>function dl(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t.value],{type:'text/plain'}));a.download='poznamka.txt';a.click();}<\/script></body></html>`
+      },
+      {
+        id: 'builtin-calc',
+        name: 'Kalkulačka Windows',
+        developer: 'windows_sim LLC',
+        version: '11.2508.1',
+        isBeta: false,
+        releaseDate: '2026-02-20',
+        category: 'Nástroje',
+        description: 'Moderní kalkulačka ve stylu Windows 11 pro rychlé výpočty.',
+        icon: 'https://img.icons8.com/fluent/96/calculator.png',
+        isBuiltin: true,
+        source: `<!DOCTYPE html><html lang="cs"><head><meta charset="utf-8"><style>body{margin:0;background:#1e1e1e;color:#fff;font-family:Segoe UI,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh}.c{width:280px;background:#272727;padding:16px;border-radius:16px}input{width:100%;font-size:32px;text-align:right;background:transparent;color:#fff;border:0;padding:10px 4px;box-sizing:border-box}.g{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}button{padding:14px;border:0;border-radius:10px;background:#353535;color:#fff;font-size:16px;cursor:pointer}.eq{background:#0078d4}</style></head><body><div class="c"><input id="d" value="0" readonly><div class="g"><button onclick="d.value='0'">C</button><button onclick="add('(')">(</button><button onclick="add(')')">)</button><button onclick="add('/')">/</button><button onclick="add('7')">7</button><button onclick="add('8')">8</button><button onclick="add('9')">9</button><button onclick="add('*')">×</button><button onclick="add('4')">4</button><button onclick="add('5')">5</button><button onclick="add('6')">6</button><button onclick="add('-')">−</button><button onclick="add('1')">1</button><button onclick="add('2')">2</button><button onclick="add('3')">3</button><button onclick="add('+')">+</button><button onclick="add('0')" style="grid-column:span 2">0</button><button onclick="add('.')">.</button><button class="eq" onclick="try{d.value=Function('return '+d.value)()}catch{d.value='Chyba'}">=</button></div></div><script>function add(x){d.value=d.value==='0'?x:d.value+x}<\/script></body></html>`
+      },
+      {
+        id: 'builtin-snake',
+        name: 'Neon Snake',
+        developer: 'windows_sim LLC',
+        version: '0.9.4',
+        isBeta: true,
+        releaseDate: '2026-03-01',
+        category: 'Hry',
+        description: 'Klasická hra Had v moderním neonovém kabátku. Ovládání šipkami.',
+        icon: 'https://img.icons8.com/fluent/96/controller.png',
+        isBuiltin: true,
+        source: `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{margin:0;background:#111827;color:#fff;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh}canvas{background:#0f172a;border:2px solid #38bdf8;border-radius:12px}</style></head><body><div style="margin-bottom:8px">Skóre: <b id="sc">0</b></div><canvas id="cv" width="320" height="320"></canvas><script>const ctx=cv.getContext('2d'),s=16;let snake=[{x:8,y:8}],dir={x:1,y:0},food={x:14,y:10},score=0;addEventListener('keydown',e=>{if(e.key==='ArrowUp'&&dir.y!==1)dir={x:0,y:-1};if(e.key==='ArrowDown'&&dir.y!==-1)dir={x:0,y:1};if(e.key==='ArrowLeft'&&dir.x!==1)dir={x:-1,y:0};if(e.key==='ArrowRight'&&dir.x!==-1)dir={x:1,y:0};});setInterval(()=>{const h={x:(snake[0].x+dir.x+20)%20,y:(snake[0].y+dir.y+20)%20};if(snake.some(p=>p.x===h.x&&p.y===h.y)){snake=[{x:8,y:8}];score=0;sc.textContent=0;return;}snake.unshift(h);if(h.x===food.x&&h.y===food.y){score++;sc.textContent=score;food={x:Math.floor(Math.random()*20),y:Math.floor(Math.random()*20)};}else snake.pop();ctx.clearRect(0,0,320,320);ctx.fillStyle='#f43f5e';ctx.fillRect(food.x*s,food.y*s,s-1,s-1);ctx.fillStyle='#38bdf8';snake.forEach(p=>ctx.fillRect(p.x*s,p.y*s,s-1,s-1));},110)<\/script></body></html>`
+      },
+      {
+        id: 'builtin-clock',
+        name: 'Hodiny & Stopky',
+        developer: 'windows_sim LLC',
+        version: '1.3.0',
+        isBeta: false,
+        releaseDate: '2026-04-05',
+        category: 'Nástroje',
+        description: 'Digitální hodiny, datum a přesné stopky s mezičasy.',
+        icon: 'https://img.icons8.com/fluent/96/clock.png',
+        isBuiltin: true,
+        source: `<!DOCTYPE html><html lang="cs"><head><meta charset="utf-8"><style>body{margin:0;background:#12151c;color:#fff;font-family:Segoe UI,sans-serif;display:grid;place-items:center;height:100vh;text-align:center}.time{font-size:52px;font-weight:700;letter-spacing:2px}.sw{margin-top:24px;padding:18px;border-radius:16px;background:#1e2430}button{padding:8px 14px;margin:0 4px;border:0;border-radius:8px;background:#0078d4;color:#fff;cursor:pointer}</style></head><body><div><div class="time" id="clk">--:--:--</div><div id="dt" style="opacity:.7"></div><div class="sw"><div id="sw" style="font-size:26px;margin-bottom:10px">00.0s</div><button onclick="start()">Start</button><button onclick="stop()">Stop</button><button onclick="reset()">Reset</button></div></div><script>setInterval(()=>{const n=new Date();clk.textContent=n.toLocaleTimeString('cs-CZ');dt.textContent=n.toLocaleDateString('cs-CZ',{weekday:'long',day:'numeric',month:'long',year:'numeric'});},250);let t=0,iv=null;function start(){if(iv)return;iv=setInterval(()=>{t+=.1;sw.textContent=t.toFixed(1)+'s';},100)}function stop(){clearInterval(iv);iv=null}function reset(){stop();t=0;sw.textContent='0.0s'}<\/script></body></html>`
+      },
+      {
+        id: 'builtin-color',
+        name: 'Color Picker Studio',
+        developer: 'windows_sim LLC',
+        version: '1.1.2',
+        isBeta: false,
+        releaseDate: '2026-05-10',
+        category: 'Vývoj',
+        description: 'Generátor barev, HEX/RGB/HSL kódů a rychlé palety pro webové projekty.',
+        icon: 'https://img.icons8.com/fluent/96/color-palette.png',
+        isBuiltin: true,
+        source: `<!DOCTYPE html><html lang="cs"><head><meta charset="utf-8"><style>body{margin:0;background:#18181b;color:#fff;font-family:Segoe UI,sans-serif;display:grid;place-items:center;height:100vh}.box{width:340px;background:#27272a;padding:24px;border-radius:18px;text-align:center}.sw{height:120px;border-radius:12px;margin:14px 0;border:1px solid #ffffff22}</style></head><body><div class="box"><h3>Color Picker Studio</h3><input type="color" id="cp" value="#0078d4" style="width:100%;height:42px;border:0;background:none"><div class="sw" id="sw" style="background:#0078d4"></div><code id="out">#0078d4</code><br><button onclick="rnd()" style="margin-top:14px;padding:8px 16px;border:0;border-radius:8px;background:#0078d4;color:#fff;cursor:pointer">Náhodná barva</button></div><script>cp.oninput=()=>{sw.style.background=cp.value;out.textContent=cp.value};function rnd(){const h='#'+Math.floor(Math.random()*16777215).toString(16).padStart(6,'0');cp.value=h;cp.oninput()}<\/script></body></html>`
+      },
+      {
+        id: 'builtin-2048',
+        name: 'Mini 2048',
+        developer: 'windows_sim LLC',
+        version: '1.0.0',
+        isBeta: false,
+        releaseDate: '2026-06-18',
+        category: 'Hry',
+        description: 'Odpočinková logická hra 2048 přímo v okně prohlížeče.',
+        icon: 'https://img.icons8.com/fluent/96/puzzle.png',
+        isBuiltin: true,
+        source: `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{margin:0;background:#191716;color:#fff;font-family:sans-serif;display:grid;place-items:center;height:100vh}.g{display:grid;grid-template-columns:repeat(4,72px);gap:8px;background:#2c2825;padding:10px;border-radius:12px}.c{width:72px;height:72px;border-radius:8px;background:#3f3935;display:grid;place-items:center;font-size:22px;font-weight:700}</style></head><body><div style="text-align:center"><div style="margin-bottom:10px">Skóre: <b id="sc">0</b> • <button onclick="init()">Nová hra</button></div><div class="g" id="g"></div></div><script>let b,sc=0;function init(){b=Array(16).fill(0);sc=0;add();add();draw()}function add(){const e=b.map((v,i)=>v?null:i).filter(v=>v!==null);if(e.length)b[e[Math.floor(Math.random()*e.length)]]=Math.random()<.9?2:4}function draw(){document.getElementById('sc').textContent=sc;g.innerHTML=b.map(v=>'<div class="c" style="background:'+(v?'#0078d4':'#3f3935')+'">'+(v||'')+'</div>').join('')}function slide(arr){let f=arr.filter(Boolean);for(let i=0;i<f.length-1;i++){if(f[i]===f[i+1]){f[i]*=2;sc+=f[i];f[i+1]=0;}}f=f.filter(Boolean);while(f.length<4)f.push(0);return f}function move(dir){let prev=b.join();for(let i=0;i<4;i++){let line=[0,1,2,3].map(j=>dir==='L'?b[i*4+j]:dir==='R'?b[i*4+3-j]:dir==='U'?b[j*4+i]:b[(3-j)*4+i]);line=slide(line);[0,1,2,3].forEach(j=>{const idx=dir==='L'?i*4+j:dir==='R'?i*4+3-j:dir==='U'?j*4+i:(3-j)*4+i;b[idx]=line[j];});}if(b.join()!==prev){add();draw();}}addEventListener('keydown',e=>{if(e.key==='ArrowLeft')move('L');if(e.key==='ArrowRight')move('R');if(e.key==='ArrowUp')move('U');if(e.key==='ArrowDown')move('D');});init()<\/script></body></html>`
+      }
+    ];
+
+    const HERO_BANNERS = [
+      {
+        title: 'Komunitní Microsoft Store',
+        subtitle: 'Objevuj, publikuj a bezpečně testuj webové aplikace přímo z GitHubu.',
+        gradient: 'from-blue-700 via-indigo-700 to-violet-800',
+        image: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1200&q=70',
+        badge: 'Nové prostředí',
+        actionText: 'Prohlédnout katalog',
+        action: () => switchTab('apps')
+      },
+      {
+        title: 'Editor kódu & nahrávání až 20 MB',
+        subtitle: 'Použij internetové obrázky, nahraj soubory ze svého PC nebo uprav kód před publikováním.',
+        gradient: 'from-emerald-700 via-teal-700 to-cyan-800',
+        image: 'https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=1200&q=70',
+        badge: 'Studio',
+        actionText: 'Publikovat aplikaci',
+        action: () => switchTab('publish')
+      },
+      {
+        title: 'Světlý i tmavý režim + Sandbox',
+        subtitle: 'Přizpůsob si vzhled v nastavení a testuj cizí aplikace bez rizika smazání dat.',
+        gradient: 'from-amber-700 via-orange-700 to-rose-800',
+        image: 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=70',
+        badge: 'Windows 11 UI',
+        actionText: 'Otevřít nastavení',
+        action: () => switchTab('settings')
+      }
+    ];
+
+    let state = {
+      tab: 'home',
+      selectedAppId: null,
+      category: 'Vše',
+      search: '',
+      heroIndex: 0,
+      heroAutoplay: localStorage.getItem('win_store_autoplay') !== '0',
+      theme: localStorage.getItem('win_store_theme') || 'dark',
+      communityApps: [],
+      favorites: JSON.parse(localStorage.getItem('win_store_favs') || '[]'),
+      editingApp: null,
+      pendingRunApp: null,
+      wipeTimer: null,
+      githubToken: localStorage.getItem('win_store_gh_token') || '',
+      gh: { ...DEFAULT_GH }
+    };
+
+    function applyTheme() {
+      const html = document.documentElement;
+      if (state.theme === 'light') {
+        html.classList.remove('dark');
+        html.classList.add('light');
+        document.getElementById('themeIcon').textContent = '🌙';
+      } else {
+        html.classList.remove('light');
+        html.classList.add('dark');
+        document.getElementById('themeIcon').textContent = '☀️';
+      }
+      localStorage.setItem('win_store_theme', state.theme);
+    }
+
+    function toggleTheme() {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      applyTheme();
+    }
+
+    function toggleFavorite(appId) {
+      if (state.favorites.includes(appId)) {
+        state.favorites = state.favorites.filter(x => x !== appId);
+        showToast('Odebráno z oblíbených');
+      } else {
+        state.favorites.push(appId);
+        showToast('Přidáno do oblíbených', 'success');
+      }
+      localStorage.setItem('win_store_favs', JSON.stringify(state.favorites));
+      renderMain();
+    }
+
+    function getAllApps() {
+      return [...BUILTIN_APPS, ...state.communityApps];
+    }
+
+    function showToast(msg, type = 'info') {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = `fixed bottom-5 right-5 z-[60] max-w-sm px-4 py-3 rounded-xl border shadow-2xl text-sm text-white ${
+        type === 'error' ? 'bg-rose-950 border-rose-500/50' :
+        type === 'success' ? 'bg-emerald-950 border-emerald-500/50' :
+        'bg-slate-900 border-white/15'
+      }`;
+      el.classList.remove('hidden');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.add('hidden'), 3600);
+    }
+
+    async function sha256(text) {
+      const buf = new TextEncoder().encode('win11-store-pin:' + text);
+      const hash = await crypto.subtle.digest('SHA-256', buf);
+      return [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    function detectVirus(source = '') {
+      const text = String(source || '');
+      for (const sig of VIRUS_SIGNATURES) {
+        if (new RegExp(`\\bvir:${sig.key}\\b`, 'i').test(text)) return sig;
+      }
+      return null;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    async function loadCommunityCatalog() {
+      const statusEl = document.getElementById('catalogStatus');
+      statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span><span>Načítám z GitHubu...</span>`;
+      try {
+        const url = `https://api.github.com/repos/${state.gh.owner}/${state.gh.repo}/contents/${state.gh.folder}?ref=${state.gh.branch}`;
+        const r = await fetch(url, { cache: 'no-store' });
+        if (r.status === 404) {
+          state.communityApps = [];
+          statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span><span>Žádné komunitní apky</span>`;
+          renderRightSidebar();
+          renderMain();
+          return;
+        }
+        if (!r.ok) throw new Error(`GitHub API (${r.status})`);
+        const entries = await r.json();
+        const jsonFiles = entries.filter(e => e.type === 'file' && e.name.endsWith('.json'));
+        const loaded = [];
+        for (const file of jsonFiles) {
+          try {
+            const res = await fetch(file.download_url, { cache: 'no-store' });
+            if (!res.ok) continue;
+            const app = await res.json();
+            if (!app || !app.name) continue;
+            loaded.push({
+              ...app,
+              _ghPath: file.path,
+              _ghSha: file.sha,
+              isBuiltin: false,
+              category: app.category || 'Komunitní',
+              developer: app.developer || 'Neznámý vývojář',
+              version: app.version || '1.0.0',
+              releaseDate: app.releaseDate || app.updatedAt?.slice(0, 10) || '2026-01-01',
+              icon: app.icon || 'https://img.icons8.com/fluent/96/application.png'
+            });
+          } catch (_) {}
+        }
+        state.communityApps = loaded;
+        statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span><span>Načteno ${loaded.length} komunitních</span>`;
+      } catch (err) {
+        statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-400"></span><span>Offline / chyba sítě</span>`;
+        showToast('Katalog se nepodařilo načíst: ' + err.message, 'error');
+      }
+      renderRightSidebar();
+      renderMain();
+    }
+
+    async function githubPutJson(token, path, obj, sha = null, message = 'Update Microsoft Store app') {
+      const url = `https://api.github.com/repos/${state.gh.owner}/${state.gh.repo}/contents/${path}`;
+      const jsonStr = JSON.stringify(obj, null, 2);
+      const b64 = btoa(unescape(encodeURIComponent(jsonStr)));
+      const body = { message, content: b64, branch: state.gh.branch };
+      if (sha) body.sha = sha;
+      const r = await fetch(url, {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/vnd.github+json',
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(body)
+      });
+      if (!r.ok) {
+        const err = await r.json().catch(() => ({}));
+        throw new Error(err.message || `GitHub zápis selhal (${r.status})`);
+      }
+      return r.json();
+    }
+
+    async function githubDeleteFile(token, path, sha, message = 'Delete Microsoft Store app') {
+      const url = `https://api.github.com/repos/${state.gh.owner}/${state.gh.repo}/contents/${path}`;
+      const r = await fetch(url, {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/vnd.github+json',
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ message, sha, branch: state.gh.branch })
+      });
+      if (!r.ok) {
+        const err = await r.json().catch(() => ({}));
+        throw new Error(err.message || `Smazání selhalo (${r.status})`);
+      }
+      return r.json();
+    }
+
+    async function validatePin(rawPin, editingId = null) {
+      const pin = String(rawPin || '').trim();
+      if (!/^\d{4,8}$/.test(pin)) return { error: 'PIN musí obsahovat 4 až 8 číslic.' };
+      if (FORBIDDEN_PINS.has(pin) || /^(\d)\1+$/.test(pin)) {
+        return { error: 'Tento PIN je zakázaný (1234, 4321 ani opakující se číslice).' };
+      }
+      const pinHash = await sha256(pin);
+      if (state.communityApps.some(a => a.pinHash === pinHash && a.id !== editingId)) {
+        return { error: 'Tento PIN už používá jiná aplikace.' };
+      }
+      return { pinHash };
+    }
+
+    function switchTab(tab) {
+      state.tab = tab;
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.dataset.nav === tab || (tab === 'detail' && btn.dataset.nav === 'apps');
+        btn.className = `nav-btn w-14 py-2.5 rounded-xl flex flex-col items-center gap-1 text-[11px] transition ${
+          active ? 'bg-blue-500/15 text-blue-400 font-semibold' : 'win-muted hover:bg-white/5'
+        }`;
+      });
+      renderMain();
+    }
+
+    function setFilterCategory(cat) {
+      state.category = cat;
+      if (state.tab !== 'apps' && state.tab !== 'home') state.tab = 'apps';
+      renderRightSidebar();
+      renderMain();
+    }
+
+    function clearSearch() {
+      const inp = document.getElementById('searchInput');
+      inp.value = '';
+      state.search = '';
+      document.getElementById('clearSearchBtn').classList.add('hidden');
+      renderMain();
+    }
+
+    function openAppDetail(appId) {
+      state.selectedAppId = appId;
+      state.tab = 'detail';
+      renderMain();
+    }
+
+    function renderRightSidebar() {
+      const apps = getAllApps();
+      document.getElementById('statCount').textContent = apps.length;
+      document.getElementById('cfgRepoLabel').textContent = `${state.gh.owner}/${state.gh.repo}`;
+      document.getElementById('cfgFolderLabel').textContent = state.gh.folder;
+
+      const cats = ['Vše', ...new Set(apps.map(a => a.category || 'Ostatní'))];
+      document.getElementById('rightCategories').innerHTML = cats.map(c => `
+        <button onclick="setFilterCategory('${escapeHtml(c)}')"
+          class="px-2.5 py-1 rounded-full text-xs border transition ${
+            state.category === c ? 'win-accent border-blue-400/50 text-white font-semibold' : 'win-card hover:opacity-80'
+          }">${escapeHtml(c)}</button>
+      `).join('');
+
+      document.getElementById('rightFeaturedList').innerHTML = apps.slice(0, 6).map(a => `
+        <button onclick="openAppDetail('${escapeHtml(a.id)}')"
+          class="w-full flex items-center gap-3 p-2 rounded-xl win-card-hover transition text-left">
+          <img src="${escapeHtml(a.icon)}" class="w-9 h-9 rounded-lg object-cover bg-white/10 shrink-0" onerror="this.src='https://img.icons8.com/fluent/96/application.png'" />
+          <div class="min-w-0 flex-1">
+            <div class="text-xs font-semibold truncate">${escapeHtml(a.name)}</div>
+            <div class="text-[11px] win-muted truncate">${escapeHtml(a.developer)}</div>
+          </div>
+        </button>
+      `).join('');
+    }
+
+    function getFilteredApps() {
+      const q = state.search.trim().toLowerCase();
+      return getAllApps().filter(a => {
+        const matchCat = state.category === 'Vše' || a.category === state.category;
+        const matchQ = !q ||
+          a.name.toLowerCase().includes(q) ||
+          (a.developer || '').toLowerCase().includes(q) ||
+          (a.description || '').toLowerCase().includes(q) ||
+          (a.category || '').toLowerCase().includes(q);
+        return matchCat && matchQ;
+      });
+    }
+
+    function renderAppCard(app) {
+      const vir = detectVirus(app.source);
+      const isFav = state.favorites.includes(app.id);
+      return `
+        <div onclick="openAppDetail('${escapeHtml(app.id)}')"
+             class="group cursor-pointer rounded-2xl win-card win-card-hover border p-4 flex flex-col gap-3 transition shadow-sm hover:shadow-xl">
+          <div class="flex items-start gap-3">
+            <img src="${escapeHtml(app.icon)}" class="w-14 h-14 rounded-xl object-cover bg-white/10 shrink-0"
+                 onerror="this.src='https://img.icons8.com/fluent/96/application.png'" />
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <h3 class="font-semibold text-sm truncate">${escapeHtml(app.name)}</h3>
+                ${app.isBeta ? '<span class="px-1.5 py-0.5 text-[10px] rounded bg-amber-500/20 text-amber-400 border border-amber-400/30">Beta</span>' : ''}
+              </div>
+              <div class="text-xs win-muted truncate mt-0.5">Od: ${escapeHtml(app.developer)}</div>
+              <div class="flex items-center gap-2 mt-1 text-[11px] win-muted">
+                <span>${escapeHtml(app.category)}</span>
+                <span>•</span>
+                <span>v${escapeHtml(app.version)}</span>
+              </div>
+            </div>
+            <button onclick="event.stopPropagation(); toggleFavorite('${escapeHtml(app.id)}')" class="text-base opacity-75 hover:opacity-100" title="Oblíbené">
+              ${isFav ? '⭐' : '☆'}
+            </button>
+          </div>
+          <p class="text-xs win-muted line-clamp-2 flex-1">${escapeHtml(app.description || 'Bez popisu.')}</p>
+          <div class="flex items-center justify-between pt-2 border-t" style="border-color: var(--border);">
+            ${vir ? `<span class="text-[11px] text-rose-400">⚠️ ${escapeHtml(vir.label)}</span>` : `<span class="text-[11px] text-emerald-400">✓ Bez detekce</span>`}
+            <button onclick="event.stopPropagation(); launchApp('${escapeHtml(app.id)}')"
+                    class="px-3 py-1 rounded-lg win-accent text-white text-xs font-semibold transition">
+              Spustit
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderMain() {
+      const main = document.getElementById('mainView');
+      if (state.tab === 'home') renderHome(main);
+      else if (state.tab === 'apps') renderAppsList(main);
+      else if (state.tab === 'detail') renderDetail(main);
+      else if (state.tab === 'publish') renderPublish(main);
+      else if (state.tab === 'myapps') renderMyApps(main);
+      else if (state.tab === 'settings') renderSettings(main);
+    }
+
+    function renderHome(main) {
+      const banner = HERO_BANNERS[state.heroIndex];
+      const apps = getFilteredApps();
+      const favApps = getAllApps().filter(a => state.favorites.includes(a.id));
+
+      main.innerHTML = `
+        <section class="relative rounded-3xl overflow-hidden bg-gradient-to-r ${banner.gradient} p-7 md:p-10 border border-white/15 shadow-2xl text-white">
+          ${banner.image ? `<img src="${escapeHtml(banner.image)}" alt="" class="absolute inset-0 w-full h-full object-cover opacity-30 mix-blend-luminosity pointer-events-none" onerror="this.remove()" />` : ''}
+          <div class="max-w-2xl space-y-3 relative z-10">
+            <span class="inline-block px-3 py-1 rounded-full bg-white/15 backdrop-blur text-xs font-semibold">${escapeHtml(banner.badge)}</span>
+            <h1 class="text-3xl md:text-4xl font-bold tracking-tight">${escapeHtml(banner.title)}</h1>
+            <p class="text-sm md:text-base text-white/90">${escapeHtml(banner.subtitle)}</p>
+            <div class="pt-2 flex flex-wrap gap-3">
+              <button id="heroActionBtn" class="px-5 py-2.5 rounded-xl bg-white text-slate-900 font-semibold text-sm hover:bg-white/90 transition shadow-lg">
+                ${escapeHtml(banner.actionText)}
+              </button>
+              <button onclick="switchTab('apps')" class="px-5 py-2.5 rounded-xl bg-black/25 hover:bg-black/40 border border-white/20 text-white font-semibold text-sm transition">
+                Všechny aplikace (${getAllApps().length})
+              </button>
+            </div>
+          </div>
+          <div class="absolute bottom-4 right-6 flex items-center gap-2">
+            ${HERO_BANNERS.map((_, i) => `
+              <button onclick="state.heroIndex=${i};renderHome(document.getElementById('mainView'))"
+                class="h-2 rounded-full transition-all ${i === state.heroIndex ? 'w-7 bg-white' : 'w-2 bg-white/40 hover:bg-white/70'}"></button>
+            `).join('')}
+          </div>
+        </section>
+
+        ${favApps.length ? `
+          <section class="space-y-3">
+            <h2 class="text-lg font-semibold">⭐ Oblíbené aplikace</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${favApps.map(renderAppCard).join('')}</div>
+          </section>
+        ` : ''}
+
+        <section class="space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xl font-semibold">${state.search ? `Výsledky hledání: „${escapeHtml(state.search)}“` : 'Doporučené a komunitní aplikace'}</h2>
+            <span class="text-xs win-muted">${apps.length} položek</span>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            ${apps.map(renderAppCard).join('') || '<div class="col-span-full text-sm win-muted py-10 text-center">Žádné aplikace neodpovídají hledání.</div>'}
+          </div>
+        </section>
+      `;
+      document.getElementById('heroActionBtn').onclick = banner.action;
+    }
+
+    function renderAppsList(main) {
+      const apps = getFilteredApps();
+      main.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 class="text-2xl font-bold">Aplikace</h1>
+            <p class="text-xs win-muted mt-0.5">Kategorie: <strong>${escapeHtml(state.category)}</strong>${state.search ? ` • Hledání: <strong>${escapeHtml(state.search)}</strong>` : ''}</p>
+          </div>
+          <button onclick="switchTab('publish')" class="px-4 py-2 rounded-xl win-accent text-white text-xs font-semibold transition">+ Publikovat aplikaci</button>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          ${apps.map(renderAppCard).join('') || '<div class="col-span-full text-sm win-muted py-10 text-center">Nic nenalezeno.</div>'}
+        </div>
+      `;
+    }
+
+    function renderDetail(main) {
+      const app = getAllApps().find(a => a.id === state.selectedAppId);
+      if (!app) { switchTab('home'); return; }
+      const vir = detectVirus(app.source);
+      const isFav = state.favorites.includes(app.id);
+      main.innerHTML = `
+        <button onclick="switchTab('apps')" class="text-xs win-muted hover:opacity-100">← Zpět na seznam</button>
+
+        <section class="rounded-3xl win-card border p-6 md:p-8 flex flex-col md:flex-row gap-6 items-start">
+          <img src="${escapeHtml(app.icon)}" class="w-24 h-24 rounded-2xl object-cover bg-white/10 shrink-0 shadow-lg"
+               onerror="this.src='https://img.icons8.com/fluent/96/application.png'" />
+          <div class="flex-1 space-y-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 class="text-3xl font-bold">${escapeHtml(app.name)}</h1>
+              ${app.isBeta ? '<span class="px-2 py-0.5 text-xs rounded-full bg-amber-500/20 text-amber-400 border border-amber-400/30">Beta</span>' : ''}
+              ${app.isBuiltin ? '<span class="px-2 py-0.5 text-xs rounded-full bg-blue-500/20 text-blue-400 border border-blue-400/30">Výchozí</span>' : ''}
+            </div>
+            <div class="text-sm text-blue-400 font-medium">Od: ${escapeHtml(app.developer)}</div>
+            <div class="flex flex-wrap gap-4 text-xs win-muted pt-1">
+              <span>Datum vydání: <strong>${escapeHtml(app.releaseDate)}</strong></span>
+              <span>Aktuální verze: <strong>${escapeHtml(app.version)}</strong></span>
+              <span>Kategorie: <strong>${escapeHtml(app.category)}</strong></span>
+            </div>
+            <div class="pt-3 flex flex-wrap items-center gap-3">
+              <button onclick="launchApp('${escapeHtml(app.id)}')" class="px-6 py-2.5 rounded-xl win-accent text-white text-sm font-semibold transition shadow-lg">
+                ▶ Spustit v prohlížeči
+              </button>
+              <button onclick="toggleFavorite('${escapeHtml(app.id)}')" class="px-4 py-2.5 rounded-xl win-card border text-sm font-semibold">
+                ${isFav ? '⭐ V oblíbených' : '☆ Přidat do oblíbených'}
+              </button>
+            </div>
+          </div>
+        </section>
+
+        ${vir ? `
+          <div class="rounded-2xl bg-rose-950/60 border border-rose-500/40 p-4 flex items-start gap-3 text-rose-100">
+            <span class="text-xl">🛡️</span>
+            <div>
+              <div class="text-sm font-semibold text-rose-200">Antivir detekoval simulovaný vir: ${escapeHtml(vir.label)} (${escapeHtml(vir.severity)})</div>
+              <p class="text-xs text-rose-100/80 mt-0.5">${escapeHtml(vir.desc)} Při spuštění v této webové stránce se nic nesmaže.</p>
+            </div>
+          </div>
+        ` : ''}
+
+        <section class="rounded-2xl win-card border p-6 space-y-2">
+          <h2 class="text-lg font-semibold">${escapeHtml(app.name)}</h2>
+          <p class="text-sm win-muted whitespace-pre-wrap leading-relaxed">${escapeHtml(app.description || 'Bez popisu.')}</p>
+        </section>
+      `;
+    }
+
+    function renderPublish(main) {
+      const ed = state.editingApp;
+      const defaultCode = ed ? ed.source : `<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    body { margin: 0; font-family: Segoe UI, sans-serif; background: #1e1e1e; color: #fff; display: grid; place-items: center; height: 100vh; }
+    .card { padding: 24px 32px; background: #2c2c2c; border-radius: 16px; text-align: center; }
+    button { padding: 10px 18px; border: 0; border-radius: 8px; background: #0078d4; color: #fff; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Moje nová aplikace</h2>
+    <p>Klikni na tlačítko nebo uprav tento kód.</p>
+    <button onclick="alert('Ahoj z Microsoft Store!')">Test</button>
+  </div>
+</body>
+</html>`;
+
+      main.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h1 class="text-2xl font-bold">${ed ? `Upravit aplikaci: ${escapeHtml(ed.name)}` : 'Publikovat aplikaci'}</h1>
+            <p class="text-xs win-muted">Nahraj soubory ze svého PC (až 20 MB), použij odkaz na obrázek z internetu nebo napiš kód v editoru.</p>
+          </div>
+          ${ed ? `<button onclick="state.editingApp=null;renderPublish(document.getElementById('mainView'))" class="px-3 py-1.5 rounded-lg win-card border text-xs">Zrušit úpravu</button>` : ''}
+        </div>
+
+        <form id="publishForm" class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+          <div class="xl:col-span-5 rounded-2xl win-card border p-5 space-y-3.5">
+            <div>
+              <label class="block text-xs win-muted mb-1">GitHub Token</label>
+              <input id="fToken" type="password" required value="${escapeHtml(state.githubToken)}" placeholder="ghp_..."
+                class="w-full rounded-lg win-input border px-3 py-2 text-sm focus:outline-none focus:border-blue-500" />
+            </div>
+            <div>
+              <label class="block text-xs win-muted mb-1">Název aplikace</label>
+              <input id="fName" type="text" required value="${escapeHtml(ed?.name || '')}" placeholder="Např. Moje Hra"
+                class="w-full rounded-lg win-input border px-3 py-2 text-sm focus:outline-none focus:border-blue-500" />
+            </div>
+            <div>
+              <label class="block text-xs win-muted mb-1">Jméno vývojáře</label>
+              <input id="fDev" type="text" required value="${escapeHtml(ed?.developer || '')}" placeholder="Tvoje jméno nebo studio"
+                class="w-full rounded-lg win-input border px-3 py-2 text-sm focus:outline-none focus:border-blue-500" />
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs win-muted mb-1">Verze</label>
+                <input id="fVersion" type="text" required value="${escapeHtml(ed?.version || '1.0.0')}"
+                  class="w-full rounded-lg win-input border px-3 py-2 text-sm focus:outline-none focus:border-blue-500" />
+              </div>
+              <div>
+                <label class="block text-xs win-muted mb-1">Kategorie</label>
+                <select id="fCategory" class="w-full rounded-lg win-input border px-3 py-2 text-sm focus:outline-none focus:border-blue-500">
+                  ${['Komunitní','Nástroje','Produktivita','Hry','Vývoj','Média'].map(c => `<option ${ed?.category===c?'selected':''}>${c}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+            <label class="flex items-center gap-2 text-xs cursor-pointer">
+              <input id="fBeta" type="checkbox" ${ed?.isBeta ? 'checked' : ''} class="rounded accent-blue-500" />
+              <span>Označit jako <strong>Beta vydání</strong></span>
+            </label>
+            <div>
+              <label class="block text-xs win-muted mb-1">Popis</label>
+              <textarea id="fDesc" rows="3" placeholder="Co aplikace umí..."
+                class="w-full rounded-lg win-input border px-3 py-2 text-sm focus:outline-none focus:border-blue-500">${escapeHtml(ed?.description || '')}</textarea>
+            </div>
+            <div>
+              <label class="block text-xs win-muted mb-1">PIN aplikace (4–8 číslic, unikátní, ne 1234 / 4321)</label>
+              <input id="fPin" type="password" inputmode="numeric" ${ed ? '' : 'required'} placeholder="${ed ? 'Nech prázdné pro zachování' : 'Např. 7482'}"
+                class="w-full rounded-lg win-input border px-3 py-2 text-sm focus:outline-none focus:border-blue-500" />
+            </div>
+
+            <div class="space-y-2 pt-1 border-t" style="border-color: var(--border);">
+              <label class="block text-xs win-muted">Ikona z internetu (URL) nebo z PC (max 20 MB)</label>
+              <input id="fIconUrl" type="url" value="${escapeHtml(ed?.icon?.startsWith('http') ? ed.icon : '')}" placeholder="https://..."
+                class="w-full rounded-lg win-input border px-3 py-2 text-xs focus:outline-none focus:border-blue-500" />
+              <input id="fIconFile" type="file" accept="image/*" class="w-full text-xs win-muted" />
+              <div class="flex flex-wrap gap-1.5">
+                ${ICON_PRESETS.map(p => `<button type="button" data-preset="${p.url}" class="preset-icon px-2 py-1 rounded bg-blue-500/15 text-blue-400 text-[11px] hover:bg-blue-500/25 flex items-center gap-1"><img src="${p.url}" class="w-3.5 h-3.5 object-contain" onerror="this.remove()" />${p.label}</button>`).join('')}
+              </div>
+              <div class="flex items-center gap-3 pt-1">
+                <img id="fIconPreview" src="${escapeHtml(ed?.icon || ICON_PRESETS[0].url)}" class="w-11 h-11 rounded-xl object-cover bg-white/10" onerror="this.src='${ICON_PRESETS[0].url}'" />
+                <span class="text-[11px] win-muted">Náhled ikony</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="xl:col-span-7 rounded-2xl win-card border flex flex-col overflow-hidden">
+            <div class="px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2" style="border-color: var(--border);">
+              <div class="text-xs font-semibold">Editor HTML kódu aplikace</div>
+              <div class="flex items-center gap-2">
+                <label class="px-3 py-1.5 rounded-lg win-input border text-xs cursor-pointer hover:opacity-85">
+                  Načíst soubor z PC (až 20 MB)
+                  <input id="fCodeFile" type="file" accept=".html,.htm,.txt,.js,.svg" class="hidden" />
+                </label>
+                <button type="button" id="previewDraftBtn" class="px-3 py-1.5 rounded-lg win-input border text-xs hover:opacity-85">Náhled / Test</button>
+              </div>
+            </div>
+            <textarea id="fCode" spellcheck="false"
+              class="code-editor flex-1 min-h-[410px] w-full win-input p-4 text-xs leading-relaxed focus:outline-none">${escapeHtml(defaultCode)}</textarea>
+            <div class="px-4 py-3 border-t flex flex-wrap items-center justify-between gap-2" style="border-color: var(--border);">
+              <span class="text-[11px] win-muted">Tip: pro test antiviru přidej např. <code class="text-amber-400">vir:boot</code> nebo <code class="text-amber-400">vir:spyware</code>.</span>
+              <button type="submit" id="submitPublishBtn" class="px-5 py-2 rounded-xl win-accent text-white text-sm font-semibold transition">
+                ${ed ? 'Uložit aktualizaci na GitHub' : 'Publikovat na GitHub'}
+              </button>
+            </div>
+          </div>
+        </form>
+      `;
+
+      let iconValue = ed?.icon || ICON_PRESETS[0].url;
+
+      document.getElementById('fIconUrl').addEventListener('input', e => {
+        const u = e.target.value.trim();
+        if (u) {
+          iconValue = u;
+          document.getElementById('fIconPreview').src = u;
+        }
+      });
+
+      document.querySelectorAll('.preset-icon').forEach(b => {
+        b.onclick = () => {
+          iconValue = b.dataset.preset;
+          document.getElementById('fIconUrl').value = iconValue;
+          document.getElementById('fIconPreview').src = iconValue;
+        };
+      });
+
+      document.getElementById('fIconFile').addEventListener('change', e => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        if (file.size > MAX_UPLOAD_BYTES) { showToast('Ikona musí být max 20 MB.', 'error'); e.target.value = ''; return; }
+        const reader = new FileReader();
+        reader.onload = () => {
+          iconValue = reader.result;
+          document.getElementById('fIconPreview').src = iconValue;
+          showToast(`Načtena ikona (${(file.size / 1024 / 1024).toFixed(2)} MB)`, 'success');
+        };
+        reader.readAsDataURL(file);
+      });
+
+      document.getElementById('fCodeFile').addEventListener('change', e => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        if (file.size > MAX_UPLOAD_BYTES) { showToast('Soubor musí být max 20 MB.', 'error'); e.target.value = ''; return; }
+        const reader = new FileReader();
+        reader.onload = () => {
+          document.getElementById('fCode').value = reader.result;
+          showToast(`Načten ${file.name} (${(file.size / 1024 / 1024).toFixed(2)} MB)`, 'success');
+        };
+        reader.readAsText(file);
+      });
+
+      document.getElementById('previewDraftBtn').onclick = () => {
+        launchRawApp({
+          name: document.getElementById('fName').value || 'Náhled aplikace',
+          icon: iconValue,
+          source: document.getElementById('fCode').value
+        });
+      };
+
+      document.getElementById('publishForm').addEventListener('submit', async e => {
+        e.preventDefault();
+        const btn = document.getElementById('submitPublishBtn');
+        const token = document.getElementById('fToken').value.trim();
+        const name = document.getElementById('fName').value.trim();
+        const developer = document.getElementById('fDev').value.trim();
+        const version = document.getElementById('fVersion').value.trim();
+        const category = document.getElementById('fCategory').value;
+        const isBeta = document.getElementById('fBeta').checked;
+        const description = document.getElementById('fDesc').value.trim();
+        const rawPin = document.getElementById('fPin').value.trim();
+        const source = document.getElementById('fCode').value;
+
+        localStorage.setItem('win_store_gh_token', token);
+        state.githubToken = token;
+
+        let pinHash = ed?.pinHash || null;
+        if (!ed || rawPin) {
+          const v = await validatePin(rawPin, ed?.id || null);
+          if (v.error) { showToast(v.error, 'error'); return; }
+          pinHash = v.pinHash;
+        }
+
+        const id = ed ? ed.id : ('app-' + crypto.randomUUID());
+        const path = ed ? ed._ghPath : `${state.gh.folder}/${id}.json`;
+        const payload = {
+          format: 'simulator-webapp',
+          id,
+          name,
+          developer,
+          version,
+          isBeta,
+          category,
+          description,
+          releaseDate: ed?.releaseDate || new Date().toISOString().slice(0, 10),
+          updatedAt: new Date().toISOString(),
+          icon: iconValue,
+          pinHash,
+          source
+        };
+
+        btn.disabled = true;
+        btn.textContent = 'Ukládám na GitHub...';
+        try {
+          await githubPutJson(token, path, payload, ed?._ghSha || null, `${ed ? 'Update' : 'Publish'} app: ${name}`);
+          showToast(ed ? 'Aplikace aktualizována!' : 'Aplikace publikována!', 'success');
+          state.editingApp = null;
+          await loadCommunityCatalog();
+          switchTab('apps');
+        } catch (err) {
+          showToast('Chyba: ' + err.message, 'error');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = ed ? 'Uložit aktualizaci na GitHub' : 'Publikovat na GitHub';
+        }
+      });
+    }
+
+    function renderMyApps(main) {
+      main.innerHTML = `
+        <div>
+          <h1 class="text-2xl font-bold">Moje aplikace</h1>
+          <p class="text-xs win-muted">Zadej GitHub token a PIN své aplikace pro úpravu nebo smazání.</p>
+        </div>
+
+        <form id="findMyAppForm" class="rounded-2xl win-card border p-5 max-w-xl space-y-3">
+          <div>
+            <label class="block text-xs win-muted mb-1">GitHub Token</label>
+            <input id="mToken" type="password" required value="${escapeHtml(state.githubToken)}" placeholder="ghp_..."
+              class="w-full rounded-lg win-input border px-3 py-2 text-sm focus:outline-none focus:border-blue-500" />
+          </div>
+          <div>
+            <label class="block text-xs win-muted mb-1">PIN aplikace</label>
+            <input id="mPin" type="password" inputmode="numeric" required placeholder="Tvůj unikátní PIN"
+              class="w-full rounded-lg win-input border px-3 py-2 text-sm focus:outline-none focus:border-blue-500" />
+          </div>
+          <button type="submit" class="px-5 py-2 rounded-xl win-accent text-white text-sm font-semibold transition">Vyhledat moji aplikaci</button>
+        </form>
+
+        <div id="myAppResult"></div>
+      `;
+
+      document.getElementById('findMyAppForm').addEventListener('submit', async e => {
+        e.preventDefault();
+        const token = document.getElementById('mToken').value.trim();
+        const pin = document.getElementById('mPin').value.trim();
+        localStorage.setItem('win_store_gh_token', token);
+        state.githubToken = token;
+
+        const pinHash = await sha256(pin);
+        const found = state.communityApps.find(a => a.pinHash === pinHash);
+        const box = document.getElementById('myAppResult');
+        if (!found) {
+          box.innerHTML = `<div class="rounded-xl bg-rose-950/60 border border-rose-500/40 p-4 text-sm text-rose-200 max-w-xl">Aplikace s tímto PINem nebyla nalezena.</div>`;
+          return;
+        }
+        box.innerHTML = `
+          <div class="rounded-2xl win-card border p-5 max-w-xl flex flex-wrap items-center gap-4">
+            <img src="${escapeHtml(found.icon)}" class="w-14 h-14 rounded-xl object-cover bg-white/10" onerror="this.src='${ICON_PRESETS[0].url}'" />
+            <div class="flex-1 min-w-0">
+              <div class="font-semibold text-base truncate">${escapeHtml(found.name)}</div>
+              <div class="text-xs win-muted">Od: ${escapeHtml(found.developer)} • v${escapeHtml(found.version)}</div>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="editFoundBtn" class="px-4 py-2 rounded-lg win-accent text-white text-xs font-semibold">Upravit</button>
+              <button id="deleteFoundBtn" class="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold">Smazat</button>
+            </div>
+          </div>
+        `;
+        document.getElementById('editFoundBtn').onclick = () => { state.editingApp = found; switchTab('publish'); };
+        document.getElementById('deleteFoundBtn').onclick = async () => {
+          if (!confirm(`Smazat "${found.name}" z GitHubu?`)) return;
+          try {
+            await githubDeleteFile(token, found._ghPath, found._ghSha, `Delete app: ${found.name}`);
+            showToast('Smazáno.', 'success');
+            await loadCommunityCatalog();
+            renderMyApps(main);
+          } catch (err) {
+            showToast('Chyba: ' + err.message, 'error');
+          }
+        };
+      });
+    }
+
+    function renderSettings(main) {
+      main.innerHTML = `
+        <div>
+          <h1 class="text-2xl font-bold">Nastavení</h1>
+          <p class="text-xs win-muted">Vzhled obchodu, chování bannerů a konfigurace GitHub repozitáře.</p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 max-w-4xl">
+          <section class="rounded-2xl win-card border p-5 space-y-4">
+            <h2 class="text-base font-semibold">Vzhled</h2>
+            <div class="flex items-center justify-between gap-4">
+              <div>
+                <div class="text-sm font-medium">Režim motivu</div>
+                <div class="text-xs win-muted">Přepnutí mezi tmavým a světlým režimem Windows 11.</div>
+              </div>
+              <div class="flex gap-2">
+                <button onclick="state.theme='dark';applyTheme();renderSettings(document.getElementById('mainView'))"
+                  class="px-3.5 py-2 rounded-xl text-xs font-semibold border ${state.theme==='dark'?'win-accent text-white':'win-input'}">Tmavý</button>
+                <button onclick="state.theme='light';applyTheme();renderSettings(document.getElementById('mainView'))"
+                  class="px-3.5 py-2 rounded-xl text-xs font-semibold border ${state.theme==='light'?'win-accent text-white':'win-input'}">Světlý</button>
+              </div>
+            </div>
+            <label class="flex items-center justify-between gap-4 pt-2 border-t cursor-pointer" style="border-color: var(--border);">
+              <div>
+                <div class="text-sm font-medium">Automatické přepínání bannerů</div>
+                <div class="text-xs win-muted">Střídá upoutávky na úvodní stránce každých 6 sekund.</div>
+              </div>
+              <input type="checkbox" id="sAutoplay" ${state.heroAutoplay ? 'checked' : ''} class="w-4 h-4 accent-blue-500" />
+            </label>
+          </section>
+
+          <section class="rounded-2xl win-card border p-5 space-y-3">
+            <h2 class="text-base font-semibold">GitHub repozitář</h2>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs win-muted mb-1">Owner</label>
+                <input id="sOwner" value="${escapeHtml(state.gh.owner)}" class="w-full rounded-lg win-input border px-3 py-1.5 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs win-muted mb-1">Repo</label>
+                <input id="sRepo" value="${escapeHtml(state.gh.repo)}" class="w-full rounded-lg win-input border px-3 py-1.5 text-sm" />
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs win-muted mb-1">Branch</label>
+                <input id="sBranch" value="${escapeHtml(state.gh.branch)}" class="w-full rounded-lg win-input border px-3 py-1.5 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs win-muted mb-1">Složka</label>
+                <input id="sFolder" value="${escapeHtml(state.gh.folder)}" class="w-full rounded-lg win-input border px-3 py-1.5 text-sm" />
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-2 pt-1">
+              <button id="saveGhBtn" class="px-4 py-2 rounded-xl win-accent text-white text-xs font-semibold">Uložit a načíst</button>
+              <button id="clearTokenBtn" class="px-4 py-2 rounded-xl win-input border text-xs">Smazat uložený token</button>
+            </div>
+          </section>
+        </div>
+      `;
+
+      document.getElementById('sAutoplay').onchange = e => {
+        state.heroAutoplay = e.target.checked;
+        localStorage.setItem('win_store_autoplay', state.heroAutoplay ? '1' : '0');
+      };
+      document.getElementById('saveGhBtn').onclick = () => {
+        state.gh = {
+          owner: document.getElementById('sOwner').value.trim() || 'tondafox-site',
+          repo: document.getElementById('sRepo').value.trim() || 'os',
+          branch: document.getElementById('sBranch').value.trim() || 'main',
+          folder: document.getElementById('sFolder').value.trim() || 'windows11/exestore'
+        };
+        localStorage.setItem('win_store_gh_owner', state.gh.owner);
+        localStorage.setItem('win_store_gh_repo', state.gh.repo);
+        localStorage.setItem('win_store_gh_branch', state.gh.branch);
+        localStorage.setItem('win_store_gh_folder', state.gh.folder);
+        showToast('Nastavení uloženo', 'success');
+        loadCommunityCatalog();
+      };
+      document.getElementById('clearTokenBtn').onclick = () => {
+        localStorage.removeItem('win_store_gh_token');
+        state.githubToken = '';
+        showToast('Token smazán');
+      };
+    }
+
+    function launchApp(appId) {
+      const app = getAllApps().find(a => a.id === appId);
+      if (app) launchRawApp(app);
+    }
+
+    function launchRawApp(app) {
+      clearTimeout(state.wipeTimer);
+      state.pendingRunApp = app;
+
+      const modal = document.getElementById('runnerModal');
+      const frame = document.getElementById('runnerFrame');
+      const banner = document.getElementById('runnerAntivirusBanner');
+      const badge = document.getElementById('runnerVirusBadge');
+      const wipeBanner = document.getElementById('runnerSimulatedWipeBanner');
+
+      document.getElementById('runnerIcon').src = app.icon || ICON_PRESETS[0].url;
+      document.getElementById('runnerTitle').textContent = app.name || 'Aplikace';
+      wipeBanner.classList.add('hidden');
+
+      const vir = detectVirus(app.source);
+      if (vir) {
+        badge.textContent = `⚠️ ${vir.label}`;
+        badge.classList.remove('hidden');
+        banner.classList.remove('hidden');
+        document.getElementById('avBannerTitle').textContent = `Zabezpečení: Detekován simulovaný vir (${vir.label})`;
+        document.getElementById('avBannerDesc').textContent = `${vir.desc} Tato stránka nic nesmaže.`;
+        frame.srcdoc = `<!DOCTYPE html><html lang="cs"><body style="margin:0;height:100vh;display:grid;place-items:center;background:#1a1a1a;color:#eee;font-family:Segoe UI,sans-serif;text-align:center"><div><h2>Pozastaveno antivirem</h2><p style="opacity:.7">Zvol „Zastavit aplikaci“ nebo „Ignorovat a spustit“.</p></div></body></html>`;
+      } else {
+        badge.classList.add('hidden');
+        banner.classList.add('hidden');
+        frame.srcdoc = app.source || '';
+      }
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function dismissAvAndRun() {
+      const app = state.pendingRunApp;
+      if (!app) return;
+      document.getElementById('runnerAntivirusBanner').classList.add('hidden');
+      document.getElementById('runnerFrame').srcdoc = app.source || '';
+      const vir = detectVirus(app.source);
+      if (vir && vir.wipesData) {
+        const delay = vir.key === 'boot' ? 5000 : 2500;
+        state.wipeTimer = setTimeout(() => {
+          document.getElementById('wipeBannerText').textContent =
+            `🛑 Simulace (${vir.label}): V tuto chvíli by se vám smazala všechna data! V této stránce se nic nesmazalo.`;
+          document.getElementById('runnerSimulatedWipeBanner').classList.remove('hidden');
+        }, delay);
+      }
+    }
+
+    function closeRunner() {
+      clearTimeout(state.wipeTimer);
+      state.pendingRunApp = null;
+      document.getElementById('runnerFrame').srcdoc = '';
+      const modal = document.getElementById('runnerModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    // Vyhledávání — funguje z jakékoli záložky + tlačítko Vymazat + zkratka "/"
+    const searchInput = document.getElementById('searchInput');
+    searchInput.addEventListener('input', e => {
+      state.search = e.target.value;
+      document.getElementById('clearSearchBtn').classList.toggle('hidden', !state.search);
+      if (state.tab !== 'home' && state.tab !== 'apps') {
+        state.tab = 'apps';
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+          const active = btn.dataset.nav === 'apps';
+          btn.className = `nav-btn w-14 py-2.5 rounded-xl flex flex-col items-center gap-1 text-[11px] transition ${
+            active ? 'bg-blue-500/15 text-blue-400 font-semibold' : 'win-muted hover:bg-white/5'
+          }`;
+        });
+      }
+      renderMain();
+    });
+
+    document.addEventListener('keydown', e => {
+      if (e.key === '/' && document.activeElement !== searchInput && !['INPUT','TEXTAREA'].includes(document.activeElement?.tagName)) {
+        e.preventDefault();
+        searchInput.focus();
+      }
+    });
+
+    document.querySelectorAll('.nav-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.nav)));
+    document.getElementById('refreshCatalogBtn').addEventListener('click', loadCommunityCatalog);
+
+    setInterval(() => {
+      if (state.heroAutoplay && state.tab === 'home' && !state.search) {
+        state.heroIndex = (state.heroIndex + 1) % HERO_BANNERS.length;
+        renderHome(document.getElementById('mainView'));
+      }
+    }, 6000);
+
+    applyTheme();
+    switchTab('home');
+    renderRightSidebar();
+    loadCommunityCatalog();
+  </script>
+</body>
+</html>
