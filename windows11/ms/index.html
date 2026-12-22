@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="cs" class="dark">
 <head>
@@ -71,9 +72,14 @@
 
   <!-- Levá navigace -->
   <aside class="w-16 md:w-20 shrink-0 win-rail border-r flex flex-col items-center py-4 gap-2 z-20">
-    <div onclick="switchTab('home')" class="cursor-pointer w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-600 flex items-center justify-center shadow-lg mb-3" title="Microsoft Store">
-      <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="currentColor">
-        <path d="M7 6V5a5 5 0 0 1 10 0v1h3a1 1 0 0 1 1 1v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a1 1 0 0 1 1-1h3zm2 0h6V5a3 3 0 0 0-6 0v1z"/>
+    <div onclick="switchTab('home')" class="cursor-pointer w-11 h-11 rounded-2xl bg-gradient-to-b from-sky-400 via-blue-600 to-indigo-700 flex items-center justify-center shadow-lg mb-3 border border-white/20 p-1.5" title="Microsoft Store">
+      <svg class="w-full h-full drop-shadow" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M12.5 11.5V9.5C12.5 6.46 14.96 4 18 4C21.04 4 23.5 6.46 23.5 9.5V11.5" stroke="white" stroke-width="2.6" stroke-linecap="round"/>
+        <rect x="6" y="11" width="24" height="20" rx="4.5" fill="white" fill-opacity="0.96"/>
+        <rect x="11.2" y="15.5" width="6.2" height="6.2" rx="1" fill="#F25022"/>
+        <rect x="18.6" y="15.5" width="6.2" height="6.2" rx="1" fill="#7FBA00"/>
+        <rect x="11.2" y="22.9" width="6.2" height="6.2" rx="1" fill="#00A4EF"/>
+        <rect x="18.6" y="22.9" width="6.2" height="6.2" rx="1" fill="#FFB900"/>
       </svg>
     </div>
 
@@ -118,6 +124,14 @@
     <!-- Horní lišta -->
     <header class="h-14 shrink-0 px-5 flex items-center gap-4 border-b win-header z-10">
       <div class="flex items-center gap-2 text-sm font-semibold shrink-0">
+        <svg class="w-5 h-5 shrink-0" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M12.5 11.5V9.5C12.5 6.46 14.96 4 18 4C21.04 4 23.5 6.46 23.5 9.5V11.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+          <rect x="6" y="11" width="24" height="20" rx="4.5" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.8"/>
+          <rect x="11.3" y="15.6" width="6" height="6" rx="0.9" fill="#F25022"/>
+          <rect x="18.7" y="15.6" width="6" height="6" rx="0.9" fill="#7FBA00"/>
+          <rect x="11.3" y="23" width="6" height="6" rx="0.9" fill="#00A4EF"/>
+          <rect x="18.7" y="23" width="6" height="6" rx="0.9" fill="#FFB900"/>
+        </svg>
         <span>Microsoft Store</span>
         <span class="px-2 py-0.5 text-[10px] rounded-full bg-blue-500/20 text-blue-400 border border-blue-400/25">GitHub Web</span>
       </div>
@@ -215,6 +229,30 @@
     </div>
   </div>
 
+  <!-- Modal: Instalační PIN pro soukromou aplikaci -->
+  <div id="privatePinModal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <form onsubmit="verifyPrivateInstallPin(event)" class="w-full max-w-md win-card border rounded-2xl p-6 shadow-2xl space-y-4">
+      <div class="flex items-center gap-3">
+        <img id="pinModalIcon" src="" alt="" class="w-12 h-12 rounded-xl object-cover bg-white/10" />
+        <div class="min-w-0">
+          <div class="text-xs text-purple-300 font-semibold">🔒 Soukromá aplikace</div>
+          <h3 id="pinModalAppName" class="text-base font-bold truncate"></h3>
+          <div id="pinModalAppDev" class="text-xs win-muted truncate"></div>
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs win-muted mb-1">Zadej instalační PIN</label>
+        <input id="pinModalInput" type="password" inputmode="numeric" required placeholder="4–8 číslic"
+          class="w-full rounded-xl win-input border px-3.5 py-2.5 text-sm focus:outline-none focus:border-purple-500" />
+        <div id="pinModalError" class="text-xs text-rose-400 mt-1.5 min-h-[1rem]"></div>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="closePrivateInstallModal()" class="px-4 py-2 rounded-xl win-input border text-xs font-semibold">Zrušit</button>
+        <button type="submit" class="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold">Ověřit a odemknout</button>
+      </div>
+    </form>
+  </div>
+
   <!-- Toast -->
   <div id="toast" class="fixed bottom-5 right-5 z-[60] hidden max-w-sm px-4 py-3 rounded-xl border shadow-2xl text-sm text-white"></div>
 
@@ -231,13 +269,21 @@
     const FORBIDDEN_PINS = new Set(['1234', '4321', '0000', '1111', '2222', '3333', '4444', '5555', '6666', '7777', '8888', '9999', '123456', '654321', '000000']);
 
     const VIRUS_SIGNATURES = [
-      { key: 'boot', label: 'vir:boot', severity: 'Kritická', wipesData: true, desc: 'Simulovaný bootovací virus.' },
-      { key: 'ransomware', label: 'vir:ransomware', severity: 'Kritická', wipesData: true, desc: 'Simulovaný ransomware.' },
-      { key: 'wiper', label: 'vir:wiper', severity: 'Kritická', wipesData: true, desc: 'Simulovaný wiper virus.' },
-      { key: 'spyware', label: 'vir:spyware', severity: 'Vysoká', wipesData: false, desc: 'Simulovaný spyware.' },
-      { key: 'trojan', label: 'vir:trojan', severity: 'Vysoká', wipesData: false, desc: 'Simulovaný trojský kůň.' },
-      { key: 'adware', label: 'vir:adware', severity: 'Střední', wipesData: false, desc: 'Simulovaný adware.' },
-      { key: 'worm', label: 'vir:worm', severity: 'Vysoká', wipesData: true, desc: 'Simulovaný červ.' }
+      { key: 'boot', label: 'vir:boot', severity: 'Kritická', wipesData: true, delayMs: 5000, behavior: 'Přepíše zavaděč (MBR/EFI) a zablokuje start systému.', desc: 'Simulovaný bootovací virus.' },
+      { key: 'ransomware', label: 'vir:ransomware', severity: 'Kritická', wipesData: true, delayMs: 2500, behavior: 'Zašifruje soubory a zobrazí výkupní obrazovku.', desc: 'Simulovaný ransomware.' },
+      { key: 'wiper', label: 'vir:wiper', severity: 'Kritická', wipesData: true, delayMs: 2000, behavior: 'Smaže uživatelská data bez možnosti obnovy.', desc: 'Simulovaný wiper virus.' },
+      { key: 'worm', label: 'vir:worm', severity: 'Vysoká', wipesData: true, delayMs: 3000, behavior: 'Šíří se po síti a přetěžuje procesor i úložiště.', desc: 'Simulovaný červ.' },
+      { key: 'spyware', label: 'vir:spyware', severity: 'Vysoká', wipesData: false, delayMs: 1800, behavior: 'Sleduje stisknuté klávesy a odesílá telemetrii.', desc: 'Simulovaný spyware.' },
+      { key: 'keylogger', label: 'vir:keylogger', severity: 'Vysoká', wipesData: false, delayMs: 1500, behavior: 'Zaznamenává zadávaná hesla a PINy.', desc: 'Simulovaný keylogger.' },
+      { key: 'trojan', label: 'vir:trojan', severity: 'Vysoká', wipesData: false, delayMs: 2200, behavior: 'Otevírá skrytý zadní vrátka (backdoor).', desc: 'Simulovaný trojský kůň.' },
+      { key: 'rootkit', label: 'vir:rootkit', severity: 'Kritická', wipesData: false, delayMs: 3200, behavior: 'Skrývá procesy a modifikuje jádro systému.', desc: 'Simulovaný rootkit.' },
+      { key: 'adware', label: 'vir:adware', severity: 'Střední', wipesData: false, delayMs: 1200, behavior: 'Vkládá agresivní vyskakovací reklamy.', desc: 'Simulovaný adware.' },
+      { key: 'miner', label: 'vir:miner', severity: 'Střední', wipesData: false, delayMs: 2000, behavior: 'Vytěžuje GPU/CPU na 100 % pro kryptoměny.', desc: 'Simulovaný cryptominer.' },
+      { key: 'stealer', label: 'vir:stealer', severity: 'Vysoká', wipesData: false, delayMs: 2000, behavior: 'Krade uložené tokeny, cookies a session.', desc: 'Simulovaný info-stealer.' },
+      { key: 'botnet', label: 'vir:botnet', severity: 'Vysoká', wipesData: false, delayMs: 2500, behavior: 'Připojuje zařízení k C&C serveru pro DDoS.', desc: 'Simulovaný botnet klient.' },
+      { key: 'dropper', label: 'vir:dropper', severity: 'Vysoká', wipesData: false, delayMs: 1800, behavior: 'Stahuje a spouští další payloady.', desc: 'Simulovaný dropper.' },
+      { key: 'screenlocker', label: 'vir:screenlocker', severity: 'Vysoká', wipesData: false, delayMs: 1500, behavior: 'Zamkne obrazovku falešným varováním policie.', desc: 'Simulovaný screenlocker.' },
+      { key: 'forkbomb', label: 'vir:forkbomb', severity: 'Vysoká', wipesData: false, delayMs: 1400, behavior: 'Vytváří nekonečné množství vláken (DoS).', desc: 'Simulovaný fork bomb.' }
     ];
 
     const ICON_PRESETS = [
@@ -375,10 +421,13 @@
       theme: localStorage.getItem('win_store_theme') || 'dark',
       communityApps: [],
       favorites: JSON.parse(localStorage.getItem('win_store_favs') || '[]'),
+      unlockedApps: JSON.parse(localStorage.getItem('win_store_unlocked_apps') || '{}'),
+      adminUnlocked: sessionStorage.getItem('win_store_admin_ok') === '1',
       editingApp: null,
       pendingRunApp: null,
       wipeTimer: null,
       githubToken: localStorage.getItem('win_store_gh_token') || '',
+      verifiedDevelopers: JSON.parse(localStorage.getItem('win_store_verified_devs') || '["windows_sim LLC"]'),
       gh: { ...DEFAULT_GH }
     };
 
@@ -413,6 +462,92 @@
       renderMain();
     }
 
+    function isPrivateApp(app) {
+      return Boolean(app && app.isPrivate && Array.isArray(app.installPins) && app.installPins.length > 0);
+    }
+
+    function getActivePinEntry(app, pinHash) {
+      if (!isPrivateApp(app)) return { ok: true };
+      const now = Date.now();
+      const entry = app.installPins.find(p => p.hash === pinHash);
+      if (!entry) return { ok: false, reason: 'Neplatný instalační PIN.' };
+      if (entry.revoked) return { ok: false, reason: `PIN „${entry.label || 'Bez názvu'}“ byl zneplatněn.` };
+      if (entry.expiresAt && new Date(entry.expiresAt).getTime() <= now) {
+        return { ok: false, reason: `Platnost PINu „${entry.label || 'Bez názvu'}“ vypršela.` };
+      }
+      if (entry.maxInstalls && (entry.usedCount || 0) >= entry.maxInstalls) {
+        return { ok: false, reason: `PIN „${entry.label || 'Bez názvu'}“ už dosáhl limitu instalací (${entry.maxInstalls}).` };
+      }
+      return { ok: true, entry };
+    }
+
+    function hasValidSavedAccess(app) {
+      if (!isPrivateApp(app)) return true;
+      const savedHash = state.unlockedApps[app.id];
+      if (!savedHash) return false;
+      return getActivePinEntry(app, savedHash).ok;
+    }
+
+    function openPrivateInstallModal(appId, afterUnlockAction = 'detail') {
+      const app = getAllApps().find(a => a.id === appId);
+      if (!app) return;
+      const modal = document.getElementById('privatePinModal');
+      document.getElementById('pinModalAppName').textContent = app.name;
+      document.getElementById('pinModalAppDev').textContent = `Soukromá aplikace • Od: ${app.developer}`;
+      document.getElementById('pinModalIcon').src = app.icon || ICON_PRESETS[0].url;
+      document.getElementById('pinModalInput').value = '';
+      document.getElementById('pinModalError').textContent = '';
+      modal.dataset.appId = appId;
+      modal.dataset.afterAction = afterUnlockAction;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      setTimeout(() => document.getElementById('pinModalInput').focus(), 40);
+    }
+
+    function closePrivateInstallModal() {
+      const modal = document.getElementById('privatePinModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    async function verifyPrivateInstallPin(e) {
+      e.preventDefault();
+      const modal = document.getElementById('privatePinModal');
+      const appId = modal.dataset.appId;
+      const afterAction = modal.dataset.afterAction || 'detail';
+      const app = getAllApps().find(a => a.id === appId);
+      if (!app) return;
+
+      const raw = document.getElementById('pinModalInput').value.trim();
+      const hash = await sha256(raw);
+      const check = getActivePinEntry(app, hash);
+      if (!check.ok) {
+        document.getElementById('pinModalError').textContent = check.reason;
+        return;
+      }
+
+      state.unlockedApps[app.id] = hash;
+      localStorage.setItem('win_store_unlocked_apps', JSON.stringify(state.unlockedApps));
+
+      if (check.entry && state.githubToken && app._ghPath && app._ghSha) {
+        const updatedPins = app.installPins.map(p =>
+          p.hash === hash ? { ...p, usedCount: (p.usedCount || 0) + 1 } : p
+        );
+        const updatedPayload = { ...app, installPins: updatedPins, updatedAt: new Date().toISOString() };
+        delete updatedPayload._ghPath;
+        delete updatedPayload._ghSha;
+        delete updatedPayload.isBuiltin;
+        githubPutJson(state.githubToken, app._ghPath, updatedPayload, app._ghSha, `Track install PIN usage: ${app.name}`)
+          .then(() => loadCommunityCatalog())
+          .catch(() => {});
+      }
+
+      closePrivateInstallModal();
+      showToast('Přístup ověřen, aplikace odemčena.', 'success');
+      if (afterAction === 'run') launchRawApp(app);
+      else openAppDetail(app.id);
+    }
+
     function getAllApps() {
       return [...BUILTIN_APPS, ...state.communityApps];
     }
@@ -436,12 +571,28 @@
       return [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join('');
     }
 
-    function detectVirus(source = '') {
+    const ADMIN_CODE_PLAIN = '14789632';
+
+    function isAdmin() {
+      return Boolean(state.adminUnlocked);
+    }
+
+    function detectVirus(source = '', app = null) {
+      if (app && app.virusTag === 'clean') return null;
+      if (app && app.virusTag === 'infected') {
+        const key = app.virusType || 'trojan';
+        return VIRUS_SIGNATURES.find(s => s.key === key) || VIRUS_SIGNATURES[4];
+      }
       const text = String(source || '');
       for (const sig of VIRUS_SIGNATURES) {
         if (new RegExp(`\\bvir:${sig.key}\\b`, 'i').test(text)) return sig;
       }
       return null;
+    }
+
+    function isVerifiedDeveloper(developer) {
+      const list = Array.isArray(state.verifiedDevelopers) ? state.verifiedDevelopers : [];
+      return list.some(d => String(d).toLowerCase() === String(developer || '').toLowerCase());
     }
 
     function escapeHtml(str) {
@@ -578,6 +729,11 @@
     }
 
     function openAppDetail(appId) {
+      const app = getAllApps().find(a => a.id === appId);
+      if (app && !hasValidSavedAccess(app)) {
+        openPrivateInstallModal(appId, 'detail');
+        return;
+      }
       state.selectedAppId = appId;
       state.tab = 'detail';
       renderMain();
@@ -623,7 +779,7 @@
     }
 
     function renderAppCard(app) {
-      const vir = detectVirus(app.source);
+      const vir = detectVirus(app.source, app);
       const isFav = state.favorites.includes(app.id);
       return `
         <div onclick="openAppDetail('${escapeHtml(app.id)}')"
@@ -635,8 +791,12 @@
               <div class="flex items-center gap-1.5 flex-wrap">
                 <h3 class="font-semibold text-sm truncate">${escapeHtml(app.name)}</h3>
                 ${app.isBeta ? '<span class="px-1.5 py-0.5 text-[10px] rounded bg-amber-500/20 text-amber-400 border border-amber-400/30">Beta</span>' : ''}
+                ${isPrivateApp(app) ? '<span class="px-1.5 py-0.5 text-[10px] rounded bg-purple-500/20 text-purple-300 border border-purple-400/30">🔒 Soukromá</span>' : ''}
               </div>
-              <div class="text-xs win-muted truncate mt-0.5">Od: ${escapeHtml(app.developer)}</div>
+              <div class="text-xs win-muted truncate mt-0.5 flex items-center gap-1">
+                <span>Od: ${escapeHtml(app.developer)}</span>
+                ${isVerifiedDeveloper(app.developer) ? '<span class="px-1.5 py-0.2 rounded bg-sky-500/20 text-sky-300 border border-sky-400/30 text-[10px]">✓ Ověřen</span>' : ''}
+              </div>
               <div class="flex items-center gap-2 mt-1 text-[11px] win-muted">
                 <span>${escapeHtml(app.category)}</span>
                 <span>•</span>
@@ -737,7 +897,7 @@
     function renderDetail(main) {
       const app = getAllApps().find(a => a.id === state.selectedAppId);
       if (!app) { switchTab('home'); return; }
-      const vir = detectVirus(app.source);
+      const vir = detectVirus(app.source, app);
       const isFav = state.favorites.includes(app.id);
       main.innerHTML = `
         <button onclick="switchTab('apps')" class="text-xs win-muted hover:opacity-100">← Zpět na seznam</button>
@@ -765,6 +925,21 @@
                 ${isFav ? '⭐ V oblíbených' : '☆ Přidat do oblíbených'}
               </button>
             </div>
+            ${isAdmin() && !app.isBuiltin ? `
+              <div class="pt-3 mt-2 border-t flex flex-wrap items-center gap-2" style="border-color: var(--border);">
+                <span class="text-xs font-semibold text-amber-300">🛡️ Admin:</span>
+                <button onclick="adminEditApp('${escapeHtml(app.id)}')" class="px-3 py-1.5 rounded-lg bg-blue-600/80 hover:bg-blue-600 text-white text-xs font-semibold">Upravit</button>
+                <button onclick="adminDeleteApp('${escapeHtml(app.id)}')" class="px-3 py-1.5 rounded-lg bg-rose-600/80 hover:bg-rose-600 text-white text-xs font-semibold">Smazat</button>
+                <button onclick="adminToggleVerifyDev('${escapeHtml(app.developer)}')" class="px-3 py-1.5 rounded-lg bg-sky-600/80 hover:bg-sky-600 text-white text-xs font-semibold">
+                  ${isVerifiedDeveloper(app.developer) ? 'Zrušit ověření autora' : 'Ověřit vývojáře'}
+                </button>
+                <select id="adminVirusTypeSel" class="rounded-lg win-input border px-2 py-1.5 text-xs">
+                  ${VIRUS_SIGNATURES.map(v => `<option value="${v.key}" ${app.virusType===v.key?'selected':''}>${v.label}</option>`).join('')}
+                </select>
+                <button onclick="adminSetVirusTag('${escapeHtml(app.id)}', 'infected')" class="px-3 py-1.5 rounded-lg bg-amber-600/80 hover:bg-amber-600 text-white text-xs font-semibold">Označit jako vir</button>
+                <button onclick="adminSetVirusTag('${escapeHtml(app.id)}', 'clean')" class="px-3 py-1.5 rounded-lg bg-emerald-600/80 hover:bg-emerald-600 text-white text-xs font-semibold">Označit jako bez viru</button>
+              </div>
+            ` : ''}
           </div>
         </section>
 
@@ -855,9 +1030,23 @@
                 class="w-full rounded-lg win-input border px-3 py-2 text-sm focus:outline-none focus:border-blue-500">${escapeHtml(ed?.description || '')}</textarea>
             </div>
             <div>
-              <label class="block text-xs win-muted mb-1">PIN aplikace (4–8 číslic, unikátní, ne 1234 / 4321)</label>
+              <label class="block text-xs win-muted mb-1">PIN správce aplikace (úprava / smazání, 4–8 číslic)</label>
               <input id="fPin" type="password" inputmode="numeric" ${ed ? '' : 'required'} placeholder="${ed ? 'Nech prázdné pro zachování' : 'Např. 7482'}"
                 class="w-full rounded-lg win-input border px-3 py-2 text-sm focus:outline-none focus:border-blue-500" />
+            </div>
+
+            <div class="rounded-xl border p-3 space-y-2.5" style="border-color: var(--border);">
+              <label class="flex items-center justify-between gap-2 text-xs cursor-pointer">
+                <span class="font-semibold">🔒 Soukromá aplikace (instalace na PIN)</span>
+                <input id="fPrivate" type="checkbox" ${ed?.isPrivate ? 'checked' : ''} class="w-4 h-4 accent-purple-500" />
+              </label>
+              <div id="privatePinsBox" class="${ed?.isPrivate ? '' : 'hidden'} space-y-2 pt-1">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] win-muted">Instalační PINy (více PINů, expirace, limit)</span>
+                  <button type="button" id="addInstallPinBtn" class="px-2 py-1 rounded bg-purple-500/20 text-purple-300 text-[11px] hover:bg-purple-500/30">+ Přidat PIN</button>
+                </div>
+                <div id="installPinsList" class="space-y-2"></div>
+              </div>
             </div>
 
             <div class="space-y-2 pt-1 border-t" style="border-color: var(--border);">
@@ -916,6 +1105,50 @@
         };
       });
 
+      const privateCb = document.getElementById('fPrivate');
+      const pinsBox = document.getElementById('privatePinsBox');
+      const pinsList = document.getElementById('installPinsList');
+
+      function addPinRow(data = {}) {
+        const row = document.createElement('div');
+        row.className = 'install-pin-row rounded-lg border p-2.5 space-y-2 bg-black/15';
+        row.style.borderColor = 'var(--border)';
+        row.dataset.existingHash = data.hash || '';
+        const expLocal = data.expiresAt ? new Date(data.expiresAt).toISOString().slice(0, 16) : '';
+        row.innerHTML = `
+          <div class="flex items-center gap-2">
+            <input type="text" class="pin-label flex-1 rounded win-input border px-2 py-1 text-xs" placeholder="Název (např. Testery)" value="${escapeHtml(data.label || '')}" />
+            <input type="password" inputmode="numeric" class="pin-code w-28 rounded win-input border px-2 py-1 text-xs" placeholder="${data.hash ? 'Nový PIN' : 'PIN 4-8 číslic'}" />
+            <button type="button" class="remove-pin-btn px-2 py-1 rounded bg-rose-500/20 text-rose-300 text-xs">✕</button>
+          </div>
+          <div class="grid grid-cols-2 gap-2 text-[11px]">
+            <div>
+              <label class="block win-muted mb-0.5">Expirace (volitelné)</label>
+              <input type="datetime-local" class="pin-expires w-full rounded win-input border px-2 py-1 text-[11px]" value="${expLocal}" />
+            </div>
+            <div>
+              <label class="block win-muted mb-0.5">Max. instalací</label>
+              <input type="number" min="1" class="pin-max w-full rounded win-input border px-2 py-1 text-[11px]" placeholder="Neomezeno" value="${data.maxInstalls || ''}" />
+            </div>
+          </div>
+          <label class="flex items-center gap-1.5 text-[11px] cursor-pointer">
+            <input type="checkbox" class="pin-revoked accent-rose-500" ${data.revoked ? 'checked' : ''} />
+            <span>Zneplatnit (revoke) tento PIN</span>
+          </label>
+        `;
+        row.querySelector('.remove-pin-btn').onclick = () => row.remove();
+        pinsList.appendChild(row);
+      }
+
+      privateCb.onchange = () => {
+        pinsBox.classList.toggle('hidden', !privateCb.checked);
+        if (privateCb.checked && !pinsList.children.length) addPinRow({ label: 'Hlavní přístup' });
+      };
+      document.getElementById('addInstallPinBtn').onclick = () => addPinRow();
+      if (ed?.isPrivate && Array.isArray(ed.installPins) && ed.installPins.length) {
+        ed.installPins.forEach(p => addPinRow(p));
+      }
+
       document.getElementById('fIconFile').addEventListener('change', e => {
         const file = e.target.files?.[0];
         if (!file) return;
@@ -972,6 +1205,51 @@
           pinHash = v.pinHash;
         }
 
+        const isPrivate = document.getElementById('fPrivate').checked;
+        let installPins = Array.isArray(ed?.installPins) ? [...ed.installPins] : [];
+        if (isPrivate) {
+          const rows = [...document.querySelectorAll('.install-pin-row')];
+          const builtPins = [];
+          for (const row of rows) {
+            const label = row.querySelector('.pin-label').value.trim() || 'Přístup';
+            const rawInstallPin = row.querySelector('.pin-code').value.trim();
+            const existingHash = row.dataset.existingHash || '';
+            const expiresAt = row.querySelector('.pin-expires').value ? new Date(row.querySelector('.pin-expires').value).toISOString() : null;
+            const maxRaw = row.querySelector('.pin-max').value.trim();
+            const maxInstalls = maxRaw ? Math.max(1, parseInt(maxRaw, 10)) : null;
+            const revoked = row.querySelector('.pin-revoked').checked;
+
+            let hash = existingHash;
+            if (rawInstallPin) {
+              if (!/^\d{4,8}$/.test(rawInstallPin) || FORBIDDEN_PINS.has(rawInstallPin)) {
+                showToast(`Instalační PIN „${label}“ musí mít 4–8 číslic a nesmí být zakázaný.`, 'error');
+                return;
+              }
+              hash = await sha256(rawInstallPin);
+            }
+            if (!hash) {
+              showToast(`U PINu „${label}“ chybí kód.`, 'error');
+              return;
+            }
+            const existing = installPins.find(p => p.hash === hash);
+            builtPins.push({
+              label,
+              hash,
+              expiresAt,
+              maxInstalls,
+              usedCount: existing?.usedCount || 0,
+              revoked
+            });
+          }
+          if (!builtPins.length) {
+            showToast('U soukromé aplikace přidej alespoň jeden instalační PIN.', 'error');
+            return;
+          }
+          installPins = builtPins;
+        } else {
+          installPins = [];
+        }
+
         const id = ed ? ed.id : ('app-' + crypto.randomUUID());
         const path = ed ? ed._ghPath : `${state.gh.folder}/${id}.json`;
         const payload = {
@@ -981,6 +1259,8 @@
           developer,
           version,
           isBeta,
+          isPrivate,
+          installPins,
           category,
           description,
           releaseDate: ed?.releaseDate || new Date().toISOString().slice(0, 10),
@@ -1062,12 +1342,16 @@
         document.getElementById('deleteFoundBtn').onclick = async () => {
           if (!confirm(`Smazat "${found.name}" z GitHubu?`)) return;
           try {
+            if (!found._ghPath || !found._ghSha) {
+              throw new Error('Chybí GitHub SHA/cesta souboru — klikni nejprve na Obnovit katalog.');
+            }
             await githubDeleteFile(token, found._ghPath, found._ghSha, `Delete app: ${found.name}`);
-            showToast('Smazáno.', 'success');
+            state.communityApps = state.communityApps.filter(a => a.id !== found.id);
+            showToast('Aplikace smazána.', 'success');
             await loadCommunityCatalog();
             renderMyApps(main);
           } catch (err) {
-            showToast('Chyba: ' + err.message, 'error');
+            showToast('Chyba při mazání: ' + err.message, 'error');
           }
         };
       });
@@ -1131,6 +1415,24 @@
               <button id="clearTokenBtn" class="px-4 py-2 rounded-xl win-input border text-xs">Smazat uložený token</button>
             </div>
           </section>
+
+          <section class="lg:col-span-2 rounded-2xl win-card border p-5 space-y-3">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <div>
+                <h2 class="text-base font-semibold">🛡️ Administrátorský režim</h2>
+                <p class="text-xs win-muted">Zadej admin kód pro mazání/úpravu cizích aplikací, ověřování vývojářů a označování virů.</p>
+              </div>
+              ${isAdmin()
+                ? '<span class="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">Admin aktivní</span>'
+                : '<span class="px-3 py-1 rounded-full text-xs font-semibold bg-white/10 win-muted">Zamčeno</span>'}
+            </div>
+            <div class="flex flex-wrap items-center gap-2 max-w-lg">
+              <input id="sAdminCode" type="password" inputmode="numeric" placeholder="Zadej admin kód"
+                class="flex-1 rounded-lg win-input border px-3 py-2 text-sm focus:outline-none focus:border-amber-500" />
+              <button id="unlockAdminBtn" type="button" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold">Aktivovat admin</button>
+              ${isAdmin() ? '<button id="lockAdminBtn" type="button" class="px-4 py-2 rounded-xl win-input border text-xs font-semibold">Zamknout</button>' : ''}
+            </div>
+          </section>
         </div>
       `;
 
@@ -1152,6 +1454,26 @@
         showToast('Nastavení uloženo', 'success');
         loadCommunityCatalog();
       };
+      document.getElementById('unlockAdminBtn').onclick = () => {
+        const code = document.getElementById('sAdminCode').value.trim();
+        if (code !== ADMIN_CODE_PLAIN) {
+          showToast('Nesprávný admin kód.', 'error');
+          return;
+        }
+        state.adminUnlocked = true;
+        sessionStorage.setItem('win_store_admin_ok', '1');
+        showToast('Administrátorský režim aktivován.', 'success');
+        renderSettings(main);
+      };
+      const lockBtn = document.getElementById('lockAdminBtn');
+      if (lockBtn) {
+        lockBtn.onclick = () => {
+          state.adminUnlocked = false;
+          sessionStorage.removeItem('win_store_admin_ok');
+          showToast('Admin režim zamknut.');
+          renderSettings(main);
+        };
+      }
       document.getElementById('clearTokenBtn').onclick = () => {
         localStorage.removeItem('win_store_gh_token');
         state.githubToken = '';
@@ -1159,9 +1481,78 @@
       };
     }
 
+    function adminEditApp(appId) {
+      if (!isAdmin()) return;
+      const app = state.communityApps.find(a => a.id === appId);
+      if (!app) return;
+      state.editingApp = app;
+      switchTab('publish');
+    }
+
+    async function adminDeleteApp(appId) {
+      if (!isAdmin()) return;
+      const app = state.communityApps.find(a => a.id === appId);
+      if (!app) return;
+      if (!state.githubToken) { showToast('Pro smazání z GitHubu zadej GitHub Token v Nastavení/Publikovat.', 'error'); return; }
+      if (!confirm(`ADMIN: Smazat aplikaci "${app.name}"?`)) return;
+      try {
+        await githubDeleteFile(state.githubToken, app._ghPath, app._ghSha, `Admin delete app: ${app.name}`);
+        showToast('Aplikace smazána administrátorem.', 'success');
+        await loadCommunityCatalog();
+        switchTab('apps');
+      } catch (err) {
+        showToast('Chyba: ' + err.message, 'error');
+      }
+    }
+
+    function adminToggleVerifyDev(developer) {
+      if (!isAdmin()) return;
+      const list = Array.isArray(state.verifiedDevelopers) ? [...state.verifiedDevelopers] : [];
+      const idx = list.findIndex(d => d.toLowerCase() === String(developer || '').toLowerCase());
+      if (idx >= 0) {
+        list.splice(idx, 1);
+        showToast(`Odebráno ověření vývojáře: ${developer}`);
+      } else {
+        list.push(developer);
+        showToast(`Vývojář ověřen: ${developer}`, 'success');
+      }
+      state.verifiedDevelopers = list;
+      localStorage.setItem('win_store_verified_devs', JSON.stringify(list));
+      renderMain();
+    }
+
+    async function adminSetVirusTag(appId, tag) {
+      if (!isAdmin()) return;
+      const app = state.communityApps.find(a => a.id === appId);
+      if (!app) return;
+      const sel = document.getElementById('adminVirusTypeSel');
+      const virusType = sel ? sel.value : 'trojan';
+      const payload = { ...app, virusTag: tag, virusType, updatedAt: new Date().toISOString() };
+      delete payload._ghPath;
+      delete payload._ghSha;
+      delete payload.isBuiltin;
+      app.virusTag = tag;
+      app.virusType = virusType;
+      if (state.githubToken && app._ghPath && app._ghSha) {
+        try {
+          await githubPutJson(state.githubToken, app._ghPath, payload, app._ghSha, `Admin tag ${tag}: ${app.name}`);
+          await loadCommunityCatalog();
+        } catch (err) {
+          showToast('Uloženo lokálně, GitHub chyba: ' + err.message, 'error');
+        }
+      }
+      showToast(tag === 'infected' ? `Označeno jako vir (${virusType}).` : 'Označeno jako bez viru.', 'success');
+      renderDetail(document.getElementById('mainView'));
+    }
+
     function launchApp(appId) {
       const app = getAllApps().find(a => a.id === appId);
-      if (app) launchRawApp(app);
+      if (!app) return;
+      if (!hasValidSavedAccess(app)) {
+        openPrivateInstallModal(appId, 'run');
+        return;
+      }
+      launchRawApp(app);
     }
 
     function launchRawApp(app) {
@@ -1178,7 +1569,7 @@
       document.getElementById('runnerTitle').textContent = app.name || 'Aplikace';
       wipeBanner.classList.add('hidden');
 
-      const vir = detectVirus(app.source);
+      const vir = detectVirus(app.source, app);
       if (vir) {
         badge.textContent = `⚠️ ${vir.label}`;
         badge.classList.remove('hidden');
@@ -1200,12 +1591,13 @@
       if (!app) return;
       document.getElementById('runnerAntivirusBanner').classList.add('hidden');
       document.getElementById('runnerFrame').srcdoc = app.source || '';
-      const vir = detectVirus(app.source);
-      if (vir && vir.wipesData) {
-        const delay = vir.key === 'boot' ? 5000 : 2500;
+      const vir = detectVirus(app.source, app);
+      if (vir) {
+        const delay = vir.delayMs || (vir.wipesData ? 2500 : 1800);
         state.wipeTimer = setTimeout(() => {
-          document.getElementById('wipeBannerText').textContent =
-            `🛑 Simulace (${vir.label}): V tuto chvíli by se vám smazala všechna data! V této stránce se nic nesmazalo.`;
+          document.getElementById('wipeBannerText').textContent = vir.wipesData
+            ? `🛑 Simulace (${vir.label}): ${vir.behavior} V této stránce se nic nesmazalo.`
+            : `⚠️ Simulace (${vir.label}): ${vir.behavior} (Bez mazání dat.)`;
           document.getElementById('runnerSimulatedWipeBanner').classList.remove('hidden');
         }, delay);
       }
