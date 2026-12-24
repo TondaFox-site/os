@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Windows 11 Pro (25H2) – vánoční edice v12.2</title>
+  <title>Windows 11 Pro (25H2) – vánoční edice v12.3</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -25441,6 +25441,377 @@ if (typeof window.githubResolveShareRoute !== 'function') {
     detectAppVirus, isDefaultAppH, maybeActivateVirus, activateVirus,
     cleanupVirus, quarantineVirus, scanInstalledForViruses, spawnPopupAd,
     apps: BH_APPS
+  };
+})();
+
+</script>
+<script>
+/* =====================================================================
+   DÁVKA I (v12.3) – každý typ viru má SKUTEČNÝ viditelný projev
+   uvnitř simulátoru, ne jen oznámení. Aditivní modul nad dávkou H:
+   sleduje aktivní infekce (batchH stav) a podle typu viru zapíná
+   projevy; po karanténě/odinstalaci vše uklidí a obnoví.
+   Jen komunitní/GitHub aplikace; výchozí Store aplikace vir nemají.
+   Vše jen uvnitř simulátoru, vždy existuje cesta k nápravě
+   (Zabezpečení Windows / odinstalace / WinRE u boot viru).
+   ===================================================================== */
+(function () {
+  'use strict';
+  const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const BH = () => window.__batchH;
+  const infections = () => { try { return BH().state().virus.infections || {}; } catch (e) { return {}; } };
+
+  let BI = {};
+  try { BI = (typeof lsGet === 'function' ? lsGet('batchI', {}) : {}) || {}; } catch (e) {}
+  BI.rootkitRevealed = BI.rootkitRevealed || {};
+  function saveBI() { try { lsSet('batchI', BI); } catch (e) {} }
+
+  // Boot vir, který už byl nainstalovaný při načtení stránky, shodí boot.
+  const bootAtLoad = Object.values((function () {
+    try { return (lsGet('batchH', {}) || {}).virus.infections || {}; } catch (e) { return {}; }
+  })()).filter(i => i && i.type === 'boot').map(i => i.appId);
+
+  const style = document.createElement('style');
+  style.textContent = `
+    .bi-effect{position:fixed;z-index:9991;border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.5);
+      font-family:'Segoe UI',system-ui,sans-serif;font-size:13px}
+    .bi-panel{right:14px;bottom:64px;width:340px;max-width:92vw;padding:14px;background:#1f2937;color:#f9fafb;
+      border:2px solid #e11d48}
+    .bi-panel h3{margin:0 0 6px;font-size:15px}
+    .bi-btn{padding:7px 12px;border-radius:8px;border:1px solid rgba(255,255,255,.35);background:#2563eb;
+      color:#fff;font-weight:700;cursor:pointer;margin-top:10px}
+    .bi-bar{height:10px;border-radius:999px;background:rgba(255,255,255,.18);overflow:hidden;margin-top:8px}
+    .bi-bar>i{display:block;height:100%;background:#e11d48;transition:width .6s}
+    .bi-ad-banner{left:0;right:0;top:0;border-radius:0;padding:10px 16px;background:linear-gradient(90deg,#f59e0b,#ef4444);
+      color:#fff;font-weight:800;display:flex;justify-content:space-between;align-items:center}
+    .bi-fake-close{background:#fff;color:#111;border:none;border-radius:6px;font-weight:900;cursor:pointer;padding:2px 9px}
+    .bi-pill{top:12px;left:50%;transform:translateX(-50%);padding:7px 16px;border-radius:999px;background:#111827;
+      color:#fff;font-weight:700;display:flex;gap:10px;align-items:center}
+    .bi-dot{width:11px;height:11px;border-radius:50%;background:#22c55e;box-shadow:0 0 8px #22c55e}
+    .bi-dot.rec{background:#ef4444;box-shadow:0 0 8px #ef4444;animation:biBlink 1s infinite}
+    @keyframes biBlink{50%{opacity:.25}}
+    .bi-desktop-icon{position:fixed;z-index:60;width:84px;text-align:center;color:#fff;font-size:11px;
+      text-shadow:0 1px 4px #000;pointer-events:none}
+    .bi-desktop-icon .bi-ico{width:42px;height:42px;margin:0 auto 4px;border-radius:10px;background:#7c2d12;
+      display:flex;align-items:center;justify-content:center;font-weight:900;font-size:17px}
+    .bi-cursor{position:fixed;z-index:9993;width:0;height:0;pointer-events:none;
+      border-left:9px solid transparent;border-right:9px solid transparent;border-bottom:20px solid #facc15;
+      filter:drop-shadow(0 2px 3px rgba(0,0,0,.6));transition:left 1.6s ease,top 1.6s ease}
+    .bi-overlay{inset:0;border-radius:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+      text-align:center;padding:28px;color:#fff}
+    .bi-boot-crash{background:#0b3d91;z-index:10000}
+    .bi-screenlock{background:radial-gradient(circle at 50% 35%,#7f1d1d,#111827 75%);z-index:9995}
+    .bi-winre{background:#0f172a;border:1px solid rgba(255,255,255,.25);border-radius:16px;padding:20px;
+      max-width:560px;width:94vw;margin-top:22px;text-align:left}
+    body.bi-slow *{animation-duration:2.6s !important;transition-duration:1.1s !important}
+    .bi-hidden-by-rootkit{display:none !important}
+  `;
+  document.head.appendChild(style);
+
+  const applied = {}; // appId -> {type, timers:[], cleanups:[]}
+  function el(html, cls, appId, type) {
+    const d = document.createElement('div');
+    d.className = 'bi-effect ' + (cls || '');
+    d.dataset.virusEffect = appId; d.dataset.virusType = type;
+    d.innerHTML = html;
+    document.body.appendChild(d);
+    return d;
+  }
+  function panel(appId, type, title, body, extra) {
+    return el('<h3>' + esc(title) + '</h3><div>' + body + '</div>' + (extra || '') +
+      '<div style="opacity:.65;font-size:11px;margin-top:8px">Simulace viru uvnitř simulátoru. ' +
+      'Náprava: Zabezpečení Windows → karanténa, nebo aplikaci odinstaluj.</div>', 'bi-panel', appId, type);
+  }
+  function every(rec, ms, fn) { const t = setInterval(fn, ms); rec.timers.push(t); return t; }
+  function defenderBtn() {
+    return '<button class="bi-btn" onclick="try{openApp(\'defender\')}catch(e){}">Otevřít Zabezpečení Windows</button>';
+  }
+
+  /* ---------------- boot vir: pád při bootu + WinRE ---------------- */
+  function showBootCrash(appId) {
+    if (document.querySelector('.bi-boot-crash')) return;
+    const inf = infections()[appId] || {};
+    const d = el(
+      '<div style="font-size:110px;font-weight:200;line-height:1">:(</div>' +
+      '<div style="font-size:22px;max-width:760px;margin-top:14px">Počítač narazil na problém a je třeba jej restartovat. ' +
+      'Bootovací sektor byl poškozen virem <b>Bootkit:Win32/EFI</b> z aplikace ' + esc(inf.appName || appId) + '.</div>' +
+      '<div style="margin-top:14px;opacity:.85">Kód zastavení: <b>INACCESSIBLE_BOOT_DEVICE</b> · Selhávající položka: bootmgfw.efi</div>' +
+      '<div class="bi-winre"><b>Prostředí pro obnovení Windows (WinRE)</b>' +
+      '<div style="opacity:.8;margin-top:6px">Oprava spuštění odstraní boot vir, dá aplikaci do karantény a počítač normálně nastartuje.</div>' +
+      '<button class="bi-btn bi-winre-repair">Opravit spuštění a dát do karantény</button> ' +
+      '<button class="bi-btn bi-winre-continue" style="background:#374151">Pokračovat do Windows (vir zůstane)</button></div>',
+      'bi-overlay bi-boot-crash', appId, 'boot');
+    d.querySelector('.bi-winre-repair').onclick = async () => {
+      try { await BH().quarantineVirus(appId); } catch (e) {}
+      d.remove();
+      try { if (typeof lockSystem === 'function') lockSystem(); } catch (e) {}
+    };
+    d.querySelector('.bi-winre-continue').onclick = () => d.remove();
+  }
+  if (typeof restartSystem === 'function') {
+    const _restart = restartSystem;
+    restartSystem = function () {
+      const boot = Object.values(infections()).find(i => i.type === 'boot');
+      if (boot) { showBootCrash(boot.appId); return; }
+      return _restart();
+    };
+  }
+
+  /* ---------------- rootkit: skrytý, až offline kontrola ---------------- */
+  function hideRootkitThreat(appId) {
+    if (BI.rootkitRevealed[appId]) return;
+    try {
+      if (typeof activeThreats !== 'undefined' && activeThreats.some(t => t.appId === appId)) {
+        activeThreats = activeThreats.filter(t => t.appId !== appId);
+        lsSet('activeThreats', activeThreats);
+      }
+    } catch (e) {}
+  }
+  function revealRootkit(appId) {
+    BI.rootkitRevealed[appId] = Date.now(); saveBI();
+    const inf = infections()[appId]; if (!inf) return;
+    try {
+      if (typeof activeThreats !== 'undefined' && !activeThreats.some(t => t.appId === appId)) {
+        activeThreats.unshift({ id: 'threat_app_' + appId, appId, fileId: null,
+          fileName: inf.appName + '.exe', threatName: inf.threat,
+          sourceUrl: 'Kontrola offline pomocí programu Microsoft Defender', severity: 'Závažná',
+          detectedAt: new Date().toLocaleTimeString('cs-CZ') });
+        lsSet('activeThreats', activeThreats);
+      }
+    } catch (e) {}
+    const p = document.querySelector('[data-virus-effect="' + appId + '"] .bi-rootkit-note');
+    if (p) p.textContent = 'Kontrola offline rootkit našla. Teď ho můžeš dát do karantény ve Zabezpečení Windows.';
+  }
+  // Tlačítko „Kontrola offline“ v Defenderu volá be.defOfflineScan.
+  if (window.be && typeof window.be.defOfflineScan === 'function') {
+    const _offline = window.be.defOfflineScan;
+    window.be.defOfflineScan = function (winId) {
+      Object.values(infections()).filter(i => i.type === 'rootkit').forEach(i => revealRootkit(i.appId));
+      return _offline(winId);
+    };
+  }
+
+  /* ---------------- projevy podle typu ---------------- */
+  const EFFECTS = {
+    boot(rec, inf) {
+      panel(inf.appId, 'boot', 'Bootovací virus je aktivní',
+        'Aplikace <b>' + esc(inf.appName) + '</b> infikovala bootovací sektor. Při dalším <b>restartu</b> ' +
+        'počítač spadne při spuštění (INACCESSIBLE_BOOT_DEVICE) a nabídne obnovení WinRE.', defenderBtn());
+      if (bootAtLoad.includes(inf.appId)) setTimeout(() => showBootCrash(inf.appId), 700);
+    },
+    ransomware(rec, inf) {
+      let left = 72 * 3600;
+      const p = panel(inf.appId, 'ransomware', 'Vaše soubory byly zašifrovány',
+        'Soubory dostaly příponu <b>.locked</b>, tapeta je změněná a soubory nejdou otevřít. ' +
+        'Odpočet do smazání klíče: <b class="bi-countdown">72:00:00</b>', defenderBtn());
+      const c = p.querySelector('.bi-countdown');
+      every(rec, 1000, () => { left = Math.max(0, left - 1);
+        const h = String(Math.floor(left / 3600)).padStart(2, '0'),
+          m = String(Math.floor(left % 3600 / 60)).padStart(2, '0'),
+          s = String(left % 60).padStart(2, '0');
+        if (c) c.textContent = h + ':' + m + ':' + s; });
+    },
+    screenlocker(rec, inf) {
+      const d = el('<div style="font-size:44px;font-weight:800">Počítač byl uzamčen</div>' +
+        '<div style="max-width:620px;margin-top:12px">Aplikace <b>' + esc(inf.appName) + '</b> (screenlocker) uzamkla obrazovku ' +
+        'a požaduje platbu za odemčení. Nic neplať – je to simulace.</div>' +
+        '<div style="margin-top:16px"><input class="bi-lock-pin" placeholder="Odemykací kód" ' +
+        'style="padding:10px;border-radius:8px;border:none;color:#111"> ' +
+        '<button class="bi-btn bi-lock-try" style="margin-top:0">Odemknout</button></div>' +
+        '<div class="bi-lock-msg" style="margin-top:10px;color:#fca5a5"></div>' +
+        '<button class="bi-btn bi-lock-defender">Otevřít Zabezpečení Windows a odstranit</button>',
+        'bi-overlay bi-screenlock', inf.appId, 'screenlocker');
+      d.querySelector('.bi-lock-try').onclick = () => {
+        d.querySelector('.bi-lock-msg').textContent = 'Neplatný kód. Screenlocker tě nepustí – použij Zabezpečení Windows.';
+      };
+      d.querySelector('.bi-lock-defender').onclick = () => {
+        d.remove(); try { openApp('defender'); } catch (e) {}
+      };
+    },
+    adware(rec, inf) {
+      const banner = el('<span>REKLAMA: Vyhrál jsi nový telefon! Klikni hned!</span>' +
+        '<button class="bi-fake-close" title="Zavřít">✕</button>', 'bi-ad-banner', inf.appId, 'adware');
+      let fakes = 0;
+      banner.querySelector('.bi-fake-close').onclick = () => {
+        fakes++;
+        try { BH().spawnPopupAd(inf.appName); } catch (e) {}
+        banner.querySelector('span').textContent =
+          'Falešné tlačítko zavření! Místo zavření se otevřela další reklama (' + fakes + '×).';
+      };
+      panel(inf.appId, 'adware', 'Adware přesměrovává prohlížeč',
+        'Nahoře visí reklamní banner, falešné ✕ otevírá další reklamy a prohlížeč je přesměrovaný na reklamní stránku.',
+        defenderBtn());
+      try { openApp('edge', { url: 'https://reklamy-zdarma.example/vyhra' }); } catch (e) {}
+    },
+    miner(rec, inf) { cpuEffect(rec, inf, 'Cryptominer těží na tvém procesoru'); },
+    botnet(rec, inf) {
+      cpuEffect(rec, inf, 'Botnet ovládá počítač na dálku');
+      panel(inf.appId, 'botnet', 'Počítač je součástí botnetu',
+        'Odesílá spam a účastní se útoků, CPU jede naplno a síť je vytížená.', defenderBtn());
+    },
+    forkbomb(rec, inf) {
+      cpuEffect(rec, inf, 'Fork bomb zahlcuje systém procesy');
+      let n = 0;
+      const spawn = () => {
+        if (n >= 12) return; n++;
+        const w = el('<b>' + esc(inf.appName) + '</b><div>proces #' + n + ' (kopie)</div>',
+          'bi-panel', inf.appId, 'forkbomb');
+        w.style.right = (14 + n * 26) + 'px'; w.style.bottom = (64 + n * 22) + 'px'; w.style.width = '220px';
+      };
+      spawn(); spawn(); spawn();
+      every(rec, 2500, spawn);
+    },
+    worm(rec, inf) {
+      let n = 0;
+      const spawn = () => {
+        if (n >= 8) return; n++;
+        const i = el('<div class="bi-ico">' + esc((inf.appName || 'W').slice(0, 1).toUpperCase()) + '</div>' +
+          esc(inf.appName) + ' (' + n + ').exe', 'bi-desktop-icon', inf.appId, 'worm');
+        i.style.left = (24 + (n - 1) * 96) + 'px'; i.style.top = '70%';
+      };
+      spawn(); spawn(); spawn();
+      every(rec, 3000, spawn);
+      panel(inf.appId, 'worm', 'Červ se šíří po ploše',
+        'Kopie aplikace <b>' + esc(inf.appName) + '</b> se množí na ploše a do složek. Počet kopií roste, dokud ho nedáš do karantény.',
+        defenderBtn());
+    },
+    spyware(rec, inf) {
+      el('<span class="bi-dot"></span><span>Kamera</span><span class="bi-dot rec"></span><span>Mikrofon · nahrávání</span>',
+        'bi-pill', inf.appId, 'spyware');
+      panel(inf.appId, 'spyware', 'Spyware tě sleduje',
+        'Indikátor kamery a mikrofonu svítí, probíhá nahrávání a kopie dokumentů se ukládají do složky ' +
+        '<b>Dokumenty\\Upload</b> připravené k odeslání.', defenderBtn());
+    },
+    keylogger(rec, inf) {
+      let count = 0;
+      const p = panel(inf.appId, 'keylogger', 'Keylogger zaznamenává klávesy',
+        'Každý stisk klávesy v simulátoru se ukládá a odesílá útočníkovi. ' +
+        'Zaznamenáno stisků: <b class="bi-keys">0</b>', defenderBtn());
+      const onKey = () => { count++; const k = p.querySelector('.bi-keys'); if (k) k.textContent = count; };
+      document.addEventListener('keydown', onKey);
+      rec.cleanups.push(() => document.removeEventListener('keydown', onKey));
+    },
+    stealer(rec, inf) {
+      let pct = 4;
+      const p = panel(inf.appId, 'stealer', 'Info-stealer odesílá data',
+        'Kradou se uložená hesla, cookies a dokumenty: <b class="bi-steal-pct">4 %</b>' +
+        '<div class="bi-bar"><i class="bi-steal-bar" style="width:4%"></i></div>', defenderBtn());
+      every(rec, 900, () => { pct = Math.min(100, pct + 7);
+        const t = p.querySelector('.bi-steal-pct'), b = p.querySelector('.bi-steal-bar');
+        if (t) t.textContent = pct + ' %'; if (b) b.style.width = pct + '%'; });
+    },
+    trojan(rec, inf) { remoteEffect(rec, inf, 'Trojský kůň'); },
+    dropper(rec, inf) {
+      panel(inf.appId, 'dropper', 'Dropper stahuje další malware',
+        'Do složky Stažené soubory se právě stahují další škodlivé programy a na ploše přibývají podezřelé ikony.',
+        defenderBtn());
+      let n = 0;
+      const spawn = () => {
+        if (n >= 5) return; n++;
+        const i = el('<div class="bi-ico">!</div>setup_' + n + '.exe', 'bi-desktop-icon', inf.appId, 'dropper');
+        i.style.left = (24 + (n - 1) * 96) + 'px'; i.style.top = '52%';
+      };
+      spawn(); spawn();
+      every(rec, 3500, spawn);
+    },
+    rootkit(rec, inf) {
+      hideRootkitThreat(inf.appId);
+      panel(inf.appId, 'rootkit', 'Rootkit se skrývá',
+        'Aplikace <b>' + esc(inf.appName) + '</b> a její proces jsou skryté ve Správci úloh i v seznamu Instalované ' +
+        'a Defender ji při běžné kontrole nevidí. <span class="bi-rootkit-note">Najde ji až ' +
+        '<b>kontrola offline</b> ve Zabezpečení Windows.</span>', defenderBtn());
+      const hide = () => {
+        document.querySelectorAll('#desktop-icons > *, #taskbar-apps > *, .taskbar-app').forEach(n => {
+          if (n.textContent && n.textContent.includes(inf.appName)) n.classList.add('bi-hidden-by-rootkit');
+        });
+        hideRootkitThreat(inf.appId);
+      };
+      hide(); every(rec, 1200, hide);
+      rec.cleanups.push(() => document.querySelectorAll('.bi-hidden-by-rootkit')
+        .forEach(n => n.classList.remove('bi-hidden-by-rootkit')));
+    },
+    wiper(rec, inf) {
+      panel(inf.appId, 'wiper', 'Wiper maže data',
+        'Ikony na ploše mizí a soubory se přesouvají do koše. Po karanténě se vše obnoví.', defenderBtn());
+      const icons = document.getElementById('desktop-icons');
+      if (icons) { icons.style.visibility = 'hidden';
+        rec.cleanups.push(() => { icons.style.visibility = ''; }); }
+    }
+  };
+  function cpuEffect(rec, inf, title) {
+    document.body.classList.add('bi-slow');
+    let battery = 87;
+    const p = panel(inf.appId, inf.type, title,
+      'CPU: <b class="bi-cpu">98 %</b> · ventilátor jede naplno, animace se sekají a baterie rychle klesá: ' +
+      '<b class="bi-batt">87 %</b><div class="bi-bar"><i style="width:98%"></i></div>', defenderBtn());
+    every(rec, 1500, () => { battery = Math.max(5, battery - 1);
+      const b = p.querySelector('.bi-batt'); if (b) b.textContent = battery + ' %';
+      const c = p.querySelector('.bi-cpu'); if (c) c.textContent = (96 + Math.floor(Math.random() * 4)) + ' %'; });
+    rec.cleanups.push(() => {
+      if (!Object.values(infections()).some(i => ['miner', 'botnet', 'forkbomb'].includes(i.type))) {
+        document.body.classList.remove('bi-slow');
+      }
+    });
+  }
+  function remoteEffect(rec, inf, title) {
+    const cur = el('', 'bi-cursor', inf.appId, inf.type);
+    cur.style.left = '30%'; cur.style.top = '30%';
+    let step = 0;
+    const move = () => { step++;
+      cur.style.left = (18 + (step * 23) % 65) + '%';
+      cur.style.top = (16 + (step * 17) % 60) + '%'; };
+    move(); every(rec, 1800, move);
+    const login = el('<h3>Ověření účtu Microsoft</h3><div>Relace vypršela. Zadej znovu heslo:</div>' +
+      '<div style="margin-top:8px"><input type="password" placeholder="Heslo" ' +
+      'style="padding:9px;border-radius:8px;border:none;color:#111;width:100%"></div>' +
+      '<button class="bi-btn bi-fake-login">Přihlásit se</button>' +
+      '<div class="bi-fake-login-msg" style="color:#fca5a5;margin-top:8px"></div>' +
+      '<div style="opacity:.65;font-size:11px;margin-top:8px">Falešné okno trojského koně – heslo sem nepatří.</div>',
+      'bi-panel', inf.appId, inf.type);
+    login.style.right = 'auto'; login.style.left = '50%'; login.style.transform = 'translateX(-50%)';
+    login.style.bottom = 'auto'; login.style.top = '22%';
+    login.querySelector('.bi-fake-login').onclick = () => {
+      login.querySelector('.bi-fake-login-msg').textContent =
+        'Heslo by právě odešlo útočníkovi. Okno zavře karanténa ve Zabezpečení Windows.';
+    };
+    panel(inf.appId, inf.type, title + ' ovládá počítač',
+      'Vzdálený kurzor se hýbe sám, otevírají se okna a vyskočilo falešné přihlašovací okno.', defenderBtn());
+    try { openApp('notepad'); } catch (e) {}
+  }
+
+  /* ---------------- životní cyklus projevů ---------------- */
+  function applyEffect(inf) {
+    if (applied[inf.appId]) return;
+    const rec = { type: inf.type, timers: [], cleanups: [] };
+    applied[inf.appId] = rec;
+    try { (EFFECTS[inf.type] || EFFECTS.trojan)(rec, inf); } catch (e) {}
+  }
+  function removeEffect(appId, inf) {
+    const rec = applied[appId]; if (!rec) return;
+    rec.timers.forEach(clearInterval);
+    rec.cleanups.forEach(fn => { try { fn(); } catch (e) {} });
+    document.querySelectorAll('[data-virus-effect="' + appId + '"]').forEach(n => n.remove());
+    delete applied[appId];
+    if (['keylogger', 'stealer'].includes(rec.type)) {
+      panel(appId + '-after', rec.type, 'Změň si hesla',
+        'Vir mohl získat tvoje hesla. Po odstranění si je prosím změň (Nastavení → Účty) ' +
+        'a zapni dvoufázové ověření. <button class="bi-btn" onclick="this.closest(\'.bi-effect\').remove()">Rozumím</button>');
+    }
+    if (rec.type === 'rootkit') { delete BI.rootkitRevealed[appId]; saveBI(); }
+  }
+  function tick() {
+    const infs = infections();
+    Object.values(infs).forEach(inf => { if (inf && inf.appId) applyEffect(inf); });
+    Object.keys(applied).forEach(appId => { if (!infs[appId]) removeEffect(appId); });
+  }
+  setInterval(tick, 400);
+  setTimeout(tick, 300);
+
+  window.__batchI = {
+    types: Object.keys(EFFECTS),
+    applied: () => Object.keys(applied),
+    tick, showBootCrash, revealRootkit,
+    effectCount: appId => document.querySelectorAll('[data-virus-effect="' + appId + '"]').length
   };
 })();
 
