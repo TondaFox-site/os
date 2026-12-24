@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Windows 11 Pro (25H2) – vánoční edice v12</title>
+  <title>Windows 11 Pro (25H2) – vánoční edice v12.2</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -6606,7 +6606,7 @@ const spotifyState={};
 async function renderSpotifyApp(winObj,container){const winId=winObj.winId;spotifyState[winId]={current:null};const files=await dbGetAllFiles();const tracks=files.filter(f=>f.folder!=='Koš'&&f.mime?.startsWith('audio/'));container.innerHTML=`<div class="h-full win-body flex flex-col"><div class="bg-[#101c17] text-white p-5 flex items-center justify-between"><div class="flex items-center gap-3"><img src="https://img.icons8.com/color/96/spotify--v1.png" class="w-9 h-9"><div><h2 class="font-bold text-lg">Spotify – místní knihovna</h2><p class="text-xs text-white/60">Přehrávání vlastních zvukových souborů</p></div></div><button onclick="spotifyImport('${winId}')" class="bg-emerald-500 px-4 py-2 rounded-full text-xs font-bold">+ Nahrát písně</button></div><div class="p-5 flex-1 overflow-auto"><h3 class="font-bold mb-3">Vaše skladby (${tracks.length})</h3><div id="sp_tracks_${winId}" class="space-y-2">${tracks.map((f,i)=>`<button onclick="spotifyPlay('${winId}','${f.id}')" class="w-full text-left flex items-center gap-3 p-3 rounded-xl win-card border hover:border-emerald-500"><img src="https://img.icons8.com/color/96/audio-file.png" class="w-8 h-8"><span class="text-xs font-semibold">${f.name}</span><span class="ml-auto text-xs opacity-50">Přehrát</span></button>`).join('')||'<p class="text-xs opacity-60">Zatím nemáte žádné skladby. Nahrajte audio soubory z počítače.</p>'}</div><div class="mt-5 win-card border rounded-xl p-4"><div id="sp_now_${winId}" class="text-xs mb-2">Nic se nepřehrává</div><audio id="sp_audio_${winId}" controls class="w-full"></audio></div></div></div>`;}
 function spotifyImport(winId){openLocalFilePicker({title:'Spotify – importovat hudbu',filter:'audio/',folder:'Hudba',onSelect:async f=>{const w=openWindows.find(x=>x.winId===winId);if(w)await renderSpotifyApp(w,document.getElementById(`content_${winId}`));setTimeout(()=>spotifyPlay(winId,f.id),100);}});}
 async function spotifyPlay(winId,id){const fs=await dbGetAllFiles(),f=fs.find(x=>x.id===id);if(!f)return;const a=document.getElementById(`sp_audio_${winId}`);a.src=getFileMediaUrl(f);a.play().catch(()=>{});document.getElementById(`sp_now_${winId}`).textContent=f.name;}
-const SIMULATOR_BASE_VERSION='2.0.0';
+const SIMULATOR_BASE_VERSION='11.2.25.00';
 const DEFAULT_UPDATE_MANIFEST_URL='https://raw.githubusercontent.com/tondafox-site/os/main/windows11/update_w11.json';
 function renderWindowsUpdateApp(winObj,container){const {winId}=winObj,current=localStorage.getItem('simulatorVersion')||SIMULATOR_BASE_VERSION;container.innerHTML=`<div class="h-full win-body p-6 overflow-auto"><div class="max-w-3xl mx-auto"><div class="flex items-center gap-4 mb-6"><div class="w-14 h-14 rounded-2xl bg-blue-600 text-white grid place-items-center text-3xl">↻</div><div><h1 class="text-xl font-bold">Windows Update</h1><p class="text-xs opacity-60">Verze simulátoru: <b>${current}</b></p></div></div><section class="win-card border rounded-2xl p-5"><h2 class="font-semibold text-sm">Aktualizace simulátoru</h2><p class="text-xs opacity-70 mt-2">Vyhledá soubor update_w11.json v repozitáři tondafox-site/os a zobrazí dostupné změny.</p><div class="flex flex-wrap gap-2 mt-4"><input id="wu_url_${winId}" value="${DEFAULT_UPDATE_MANIFEST_URL}" class="win-input border rounded-lg px-3 py-2 text-xs flex-1 min-w-[240px]" aria-label="Adresa manifestu aktualizace"><button onclick="windowsUpdateCheck('${winId}')" class="px-4 py-2 rounded-lg accent-bg text-xs font-semibold">Vyhledat aktualizace</button></div><div id="wu_result_${winId}" class="mt-4 text-xs opacity-80">${localStorage.getItem('simulatorUpdateAppliedAt')?`Poslední aktualizace: ${new Date(localStorage.getItem('simulatorUpdateAppliedAt')).toLocaleString('cs-CZ')}`:'Aktualizace nebyly zatím vyhledány.'}</div></section><div class="mt-4 text-[10px] opacity-55">Manifest přidává obsah a aplikace do simulátoru. Nový JavaScript nebo změny rozhraní vyžadují aktualizovat samotný HTML soubor.</div></div></div>`;}
 function compareSimulatorVersions(a,b){const aa=String(a).split('.').map(x=>parseInt(x,10)||0),bb=String(b).split('.').map(x=>parseInt(x,10)||0);for(let i=0;i<Math.max(aa.length,bb.length);i++){if((aa[i]||0)!==(bb[i]||0))return (aa[i]||0)>(bb[i]||0)?1:-1;}return 0;}
@@ -17950,16 +17950,12 @@ if (typeof window.githubResolveShareRoute !== 'function') {
       history: [], quarantine: [], lastScan: null, lastFullScan: null, scanCount: 0, definitions: '1.423.510.0', definitionsDate: null
     },
     update: {
-      build: 26100, revision: 2033, versionLabel: '25H2', kbSeq: 5044285,
+      build: 26100, revision: 2033, versionLabel: '25H2',
       pausedUntil: null, activeFrom: '08:00', activeTo: '17:00',
       insider: 'off', deliveryOpt: true, diagnostics: true,
       history: [], pendingRestart: null, scheduleRestart: null,
       optionalInstalled: [], featureInstalled: false, lastCheck: null,
-      drivers: [
-        { id: 'drv-intel-gpu', name: 'Intel Corporation - Display - 32.0.101.6129', size: '412 MB' },
-        { id: 'drv-realtek-audio', name: 'Realtek Semiconductor Corp. - MEDIA - 6.0.9700.1', size: '38 MB' },
-        { id: 'drv-intel-wifi', name: 'Intel - Net - 23.110.0.5 (Wi-Fi 7 BE200)', size: '21 MB' }
-      ]
+      drivers: []
     },
     onedrive: {
       paused: false, quotaGB: 5, backup: { desktop: true, documents: true, pictures: false },
@@ -18796,6 +18792,95 @@ if (typeof window.githubResolveShareRoute !== 'function') {
   /* =====================================================================
      39. Windows Update deeper
      ===================================================================== */
+  /* v12.2: aktualizace jsou zapsané POUZE v manifestu update_w11.json
+     na GitHubu (repozitář tondafox-site/os). V tomto HTML souboru žádný
+     katalog aktualizací není a Windows Update žádné aktualizace nevymýšlí. */
+  function wuManifestUrl() {
+    return (typeof DEFAULT_UPDATE_MANIFEST_URL !== 'undefined' && DEFAULT_UPDATE_MANIFEST_URL)
+      || 'https://raw.githubusercontent.com/tondafox-site/os/main/windows11/update_w11.json';
+  }
+  function wuInstalledVersion() {
+    try { return localStorage.getItem('simulatorVersion')
+      || (typeof SIMULATOR_BASE_VERSION !== 'undefined' ? SIMULATOR_BASE_VERSION : '11.2.25.00'); }
+    catch (e) { return '11.2.25.00'; }
+  }
+  function wuCompareVersions(a, b) {
+    const aa = String(a).split('.').map(x => parseInt(x, 10) || 0);
+    const bb = String(b).split('.').map(x => parseInt(x, 10) || 0);
+    for (let i = 0; i < Math.max(aa.length, bb.length); i++) {
+      if ((aa[i] || 0) !== (bb[i] || 0)) return (aa[i] || 0) > (bb[i] || 0) ? 1 : -1;
+    }
+    return 0;
+  }
+  async function wuFetchManifest() {
+    let res;
+    try {
+      res = await fetch(wuManifestUrl(), { cache: 'no-store', headers: { Accept: 'application/json' } });
+    } catch (e) {
+      const err = new Error('Nepodařilo se stáhnout update_w11.json z GitHubu. Zkontrolujte připojení k internetu a zkuste to znovu.');
+      err.code = '0x80072EFE'; throw err;
+    }
+    if (!res.ok) {
+      const err = new Error('GitHub odpověděl ' + res.status + ' při stahování update_w11.json. Zkuste to prosím znovu.');
+      err.code = '0x80072EFE'; throw err;
+    }
+    let manifest;
+    try { manifest = await res.json(); } catch (e) {
+      const err = new Error('Soubor update_w11.json na GitHubu není platný JSON.');
+      err.code = '0x8007000D'; throw err;
+    }
+    if (!manifest || manifest.product !== 'Windows 11 Pro Simulator'
+        || !/^\d+(\.\d+){1,3}$/.test(String(manifest.version || ''))) {
+      const err = new Error('Manifest update_w11.json neodpovídá formátu Windows 11 Pro Simulator nebo neobsahuje platnou verzi.');
+      err.code = '0x8007000D'; throw err;
+    }
+    try { localStorage.setItem('simulatorUpdateManifest', JSON.stringify(manifest)); } catch (e) {}
+    return manifest;
+  }
+  function wuInstallManifestApps(manifest) {
+    // Jen deklarovaná data z manifestu, se stejnou validací jako původní
+    // windowsUpdateApply. Žádný kód z manifestu se nespouští.
+    let previous = [];
+    try { previous = JSON.parse(localStorage.getItem('simulatorUpdateApps') || '[]'); } catch (e) {}
+    const byId = new Map(previous.map(a => [a.id, a]));
+    for (const raw of Array.isArray(manifest && manifest.apps) ? manifest.apps : []) {
+      if (!/^[a-zA-Z0-9_-]{2,64}$/.test(String(raw.id || '')) || !raw.name || !raw.webUrl) continue;
+      let target;
+      try { target = new URL(raw.webUrl); } catch (e) { continue; }
+      if (!['http:', 'https:'].includes(target.protocol)) continue;
+      let icon = 'https://img.icons8.com/fluent/96/application.png';
+      try { const candidate = new URL(raw.icon); if (candidate.protocol === 'https:') icon = candidate.href; } catch (e) {}
+      byId.set(raw.id, { id: raw.id, name: String(raw.name).slice(0, 60),
+        category: String(raw.category || 'Aplikace').slice(0, 50), icon,
+        fallback: String(raw.fallback || 'APP').slice(0, 5),
+        color: /^#[0-9a-f]{6}$/i.test(raw.color || '') ? raw.color : '#2563EB',
+        desktop: raw.desktop === true, pinned: raw.pinned === true,
+        installed: false, preinstalled: false, webUrl: target.href });
+    }
+    try { localStorage.setItem('simulatorUpdateApps', JSON.stringify([...byId.values()])); } catch (e) {}
+    return byId.size;
+  }
+  function wuMigrate() {
+    const u = be.update;
+    if (!Array.isArray(u.history)) u.history = [];
+    if (u.manifestOnlyV122) return;
+    // Migrace z v12/v12.1: staré generované/katalogové aktualizace a ovladače
+    // mimo manifest se dál nenabízejí a z historie se odstraní. Nainstalovaná
+    // verze simulátoru (simulatorVersion) se nemění; když žádná není,
+    // platí výchozí SIMULATOR_BASE_VERSION.
+    delete u.installedUpdateIds;
+    delete u.kbSeq;
+    u.featureInstalled = false;
+    u.drivers = [];
+    u.optionalInstalled = [];
+    if (u.pendingRestart && !u.pendingRestart.manifestVersion) u.pendingRestart = null;
+    u.history = u.history.filter(h => h && h.manifestVersion);
+    u.lastResult = null;
+    u.lastError = null;
+    u.manifestOnlyV122 = true;
+    saveBE();
+  }
+  wuMigrate();
   function updateServiceStopped() {
     try { return window.__batchC && window.__batchC.serviceState('wuauserv').status === 'stopped'; } catch (e) { return false; }
   }
@@ -18819,30 +18904,69 @@ if (typeof window.githubResolveShareRoute !== 'function') {
       return { ok: false, paused: true, message: 'Aktualizace jsou pozastavené do ' + fmtDate(u.pausedUntil) + '.' };
     }
     if (u.pendingRestart) return { ok: true, pendingRestart: u.pendingRestart };
-    const kb = 'KB' + (u.kbSeq += 137);
-    const isFeature = !u.featureInstalled && u.insider !== 'off';
+    // Jediný zdroj: update_w11.json na GitHubu. Nic se nevymýšlí.
+    let manifest;
+    try {
+      manifest = await wuFetchManifest();
+    } catch (e) {
+      const err = { ok: false, code: e.code || '0x80072EFE', message: e.message, manifestError: true };
+      u.lastResult = 'error'; u.lastError = err.message; saveBE();
+      logEvent('System', 'Error', 'Microsoft-Windows-WindowsUpdateClient', 20, 'Vyhledání aktualizací selhalo: ' + err.message);
+      if (!opts.quiet && !opts.instant) showSysModal('Windows Update',
+        esc(err.message) + '<br>Kód chyby: ' + err.code + '<br><br>Žádná aktualizace se nenabízí, dokud se manifest z GitHubu úspěšně nestáhne.');
+      refreshApps(['windowsupdate']);
+      refreshSettingsTab('update');
+      return err;
+    }
+    u.lastManifest = { version: manifest.version, title: manifest.title || '',
+      releaseDate: manifest.releaseDate || null, checkedAt: Date.now() };
+    u.lastError = null;
+    const installed = wuInstalledVersion();
+    if (wuCompareVersions(manifest.version, installed) <= 0) {
+      u.lastResult = 'upToDate'; saveBE();
+      const upToDate = { ok: true, upToDate: true, available: 0,
+        installedVersion: installed, manifestVersion: manifest.version,
+        message: 'Jste aktuální.' };
+      if (opts.instant) return upToDate;
+      return new Promise(resolve => {
+        progressModal('Windows Update', ['Vyhledávání aktualizací v update_w11.json na GitHubu…'], () => {
+          notify('Windows Update', 'Jste aktuální. Verze simulátoru ' + installed + ' je nejnovější podle update_w11.json na GitHubu.', ICON('update-left-rotation'));
+          refreshApps(['windowsupdate']);
+          refreshSettingsTab('update');
+          resolve(upToDate);
+        }, 520);
+      });
+    }
+    u.lastResult = 'available'; saveBE();
+    const notes = Array.isArray(manifest.releaseNotes)
+      ? manifest.releaseNotes.map(x => String(x))
+      : (manifest.releaseNotes ? [String(manifest.releaseNotes)] : []);
     const update = {
-      id: uid('wu_'), kb, title: isFeature
-        ? 'Windows 11, verze 26H1 (aktualizace funkcí)'
-        : 'Kumulativní aktualizace pro Windows 11 verze ' + u.versionLabel + ' pro systémy x64 (' + kb + ')',
-      size: isFeature ? '3,9 GB' : '612 MB', feature: isFeature, time: Date.now()
+      id: uid('wu_'), manifestVersion: manifest.version, version: manifest.version,
+      title: (manifest.title ? manifest.title + ' – ' : '') + 'Windows 11 Pro Simulator ' + manifest.version,
+      releaseDate: manifest.releaseDate || null, releaseNotes: notes,
+      apps: Array.isArray(manifest.apps) ? manifest.apps : [],
+      manifest, time: Date.now()
     };
     const install = () => {
-      u.pendingRestart = Object.assign({}, update, { newRevision: u.revision + 187, newBuild: isFeature ? 26200 : u.build, newLabel: isFeature ? '26H1' : u.versionLabel });
-      u.history.unshift({ id: update.id, kb, title: update.title, time: Date.now(), status: 'Čeká na restart' });
+      u.pendingRestart = update;
+      u.history.unshift({ id: update.id, manifestVersion: manifest.version,
+        title: update.title, time: Date.now(), status: 'Čeká na restart' });
       saveBE();
       const powerItem = $('power-update');
       if (powerItem) { powerItem.classList.remove('hidden'); powerItem.textContent = 'Aktualizovat a restartovat'; }
-      notify('Windows Update', 'Aktualizace ' + kb + ' byla nainstalována. Restartujte počítač, aby se dokončila.', ICON('update-left-rotation'));
-      logEvent('System', 'Information', 'Microsoft-Windows-WindowsUpdateClient', 43, 'Instalace aktualizace ' + kb + ' čeká na restart.');
+      notify('Windows Update', 'Aktualizace ' + manifest.version + (manifest.title ? ' (' + manifest.title + ')' : '') + ' z GitHubu byla nainstalována. Restartujte počítač, aby se dokončila.', ICON('update-left-rotation'));
+      logEvent('System', 'Information', 'Microsoft-Windows-WindowsUpdateClient', 43, 'Instalace aktualizace ' + manifest.version + ' z manifestu update_w11.json čeká na restart.');
       refreshApps(['windowsupdate']);
       refreshSettingsTab('update');
-      return { ok: true, pendingRestart: u.pendingRestart };
+      return { ok: true, pendingRestart: u.pendingRestart, manifest };
     };
     if (opts.instant) return install();
     return new Promise(resolve => {
       progressModal('Windows Update',
-        ['Vyhledávání aktualizací…', 'Stahování: ' + update.title + ' (0 %)', 'Stahování: 47 %', 'Stahování: 100 %', 'Instalace: 25 %', 'Instalace: 68 %', 'Instalace: 100 %'],
+        ['Vyhledávání aktualizací v update_w11.json na GitHubu…',
+         'Stahování: ' + update.title + ' (0 %)', 'Stahování: 47 %', 'Stahování: 100 %',
+         'Instalace: 25 %', 'Instalace: 68 %', 'Instalace: 100 %'],
         () => resolve(install()), 520);
     });
   }
@@ -18880,13 +19004,26 @@ if (typeof window.githubResolveShareRoute !== 'function') {
     u.build = p.newBuild || u.build;
     u.revision = p.newRevision || u.revision;
     u.versionLabel = p.newLabel || u.versionLabel;
-    if (p.feature) u.featureInstalled = true;
+    if (p.manifestVersion) {
+      // Verze i aplikace se instalují z manifestu; žádný kód z manifestu
+      // se nespouští, jen deklarovaná data aplikací po validaci.
+      if (p.manifest) wuInstallManifestApps(p.manifest);
+      try {
+        localStorage.setItem('simulatorVersion', p.manifestVersion);
+        localStorage.setItem('simulatorUpdateAppliedAt', new Date().toISOString());
+        localStorage.removeItem('simulatorPendingUpdate');
+      } catch (e) {}
+      try { if (typeof updatePowerAvailability === 'function') updatePowerAvailability(); } catch (e) {}
+      try { renderDesktop(); renderTaskbar(); } catch (e) {}
+      u.lastResult = 'upToDate';
+    }
     const hist = u.history.find(h => h.id === p.id);
     if (hist) { hist.status = 'Úspěšně nainstalováno'; hist.time = Date.now(); }
+    else if (p.manifestVersion) u.history.unshift({ id: p.id, manifestVersion: p.manifestVersion, title: p.title, time: Date.now(), status: 'Úspěšně nainstalováno' });
     u.pendingRestart = null; u.scheduleRestart = null;
     saveBE();
     updateBuildLabels();
-    logEvent('System', 'Information', 'Microsoft-Windows-WindowsUpdateClient', 19, 'Aktualizace ' + p.kb + ' byla úspěšně nainstalována. Sestavení ' + buildString() + '.');
+    logEvent('System', 'Information', 'Microsoft-Windows-WindowsUpdateClient', 19, 'Aktualizace ' + (p.manifestVersion || p.kb || '') + ' z manifestu update_w11.json byla úspěšně nainstalována.');
     return true;
   }
   function restartWithUpdates() {
@@ -18896,7 +19033,7 @@ if (typeof window.githubResolveShareRoute !== 'function') {
       const powerItem = $('power-update');
       if (powerItem) powerItem.classList.add('hidden');
       restartSystem();
-      setTimeout(() => notify('Windows Update', 'Jste aktuální. Windows 11 verze ' + be.update.versionLabel + ' (sestavení ' + buildString() + ').', ICON('update-left-rotation')), 4200);
+      setTimeout(() => notify('Windows Update', 'Jste aktuální. Verze simulátoru ' + wuInstalledVersion() + '.', ICON('update-left-rotation')), 4200);
     });
   }
   function updateBuildLabels() {
@@ -18918,9 +19055,9 @@ if (typeof window.githubResolveShareRoute !== 'function') {
         <div class="flex flex-wrap items-center gap-4">
           <img src="${ICON(u.pendingRestart ? 'restart' : 'checkmark')}" onerror="iconFallback(this,'WU','#2563EB')" class="w-12 h-12">
           <div class="flex-1 min-w-[200px]">
-            <div class="font-bold text-sm">${u.pendingRestart ? 'Restart je nutný k dokončení aktualizace' : paused ? 'Aktualizace jsou pozastavené' : stopped ? 'Služba Windows Update je zastavená' : 'Jste aktuální'}</div>
-            <div class="opacity-65 mt-0.5">Poslední kontrola: ${fmtDate(u.lastCheck)} • Windows 11 Pro verze ${esc(u.versionLabel)} (sestavení <span data-be-build>${buildString()}</span>)${paused ? ' • Pozastaveno do ' + fmtDate(u.pausedUntil) : ''}</div>
-            ${u.pendingRestart ? `<div class="mt-1 font-semibold">${esc(u.pendingRestart.title)}</div>` : ''}
+            <div class="font-bold text-sm">${u.pendingRestart ? 'Restart je nutný k dokončení aktualizace' : paused ? 'Aktualizace jsou pozastavené' : stopped ? 'Služba Windows Update je zastavená' : u.lastResult === 'error' ? 'Aktualizace se nepodařilo vyhledat' : u.lastResult === 'upToDate' ? 'Jste aktuální' : 'Windows Update'}</div>
+            <div class="opacity-65 mt-0.5">Poslední kontrola: ${fmtDate(u.lastCheck)} • Windows 11 Pro verze ${esc(u.versionLabel)} (sestavení <span data-be-build>${buildString()}</span>) • Verze simulátoru: <b>${esc(wuInstalledVersion())}</b>${paused ? ' • Pozastaveno do ' + fmtDate(u.pausedUntil) : ''}</div>
+            ${u.pendingRestart ? `<div class="mt-1 font-semibold">${esc(u.pendingRestart.title)}</div>${u.pendingRestart.releaseDate ? `<div class="opacity-65">Datum vydání: ${esc(u.pendingRestart.releaseDate)}</div>` : ''}${(u.pendingRestart.releaseNotes || []).length ? `<div class="mt-1 opacity-75">${u.pendingRestart.releaseNotes.map(n => '• ' + esc(n)).join('<br>')}</div>` : ''}` : u.lastResult === 'error' ? `<div class="mt-1 text-rose-500">${esc(u.lastError || 'Manifest update_w11.json se nepodařilo stáhnout z GitHubu.')} Zkuste to znovu tlačítkem „Vyhledat aktualizace“.</div>` : u.lastResult === 'upToDate' ? `<div class="mt-1 opacity-75">Verze ${esc(wuInstalledVersion())} je nejnovější podle update_w11.json na GitHubu. Další aktualizace se nabídne, až bude zapsaná v manifestu.</div>` : `<div class="mt-1 opacity-75">Aktualizace jsou zapsané pouze v souboru update_w11.json na GitHubu (repozitář tondafox-site/os).</div>`}
           </div>
           ${u.pendingRestart
             ? `<button class="px-4 py-2 rounded-lg accent-bg font-semibold" onclick="be.wuRestartNow()">Restartovat nyní</button>
@@ -18942,22 +19079,11 @@ if (typeof window.githubResolveShareRoute !== 'function') {
         ${rowHtml('Volitelná diagnostická data', 'Pomáhá Microsoftu vylepšovat Windows.', toggleHtml(u.diagnostics, `be.wuToggle('${winId}','diagnostics')`))}
       </div>
       <div class="${card}">
-        <div class="font-bold mb-2">Volitelné aktualizace</div>
-        ${u.drivers.map(dr => {
-          const installed = u.optionalInstalled.includes(dr.id);
-          return rowHtml(esc(dr.name), 'Aktualizace ovladače • ' + esc(dr.size),
-            installed ? '<span class="text-emerald-500 font-bold">Nainstalováno</span>'
-                      : `<button class="px-3 py-1.5 rounded-lg win-card border font-semibold" onclick="be.wuDriver('${winId}','${dr.id}')">Stáhnout a nainstalovat</button>`);
-        }).join('')}
-        ${!u.featureInstalled ? rowHtml('Windows 11, verze 26H1', 'Aktualizace funkcí je k dispozici' + (u.insider !== 'off' ? ' prostřednictvím programu Insider' : '') + '.',
-          `<button class="px-3 py-1.5 rounded-lg win-card border font-semibold" onclick="be.wuFeature('${winId}')">Stáhnout a nainstalovat</button>`) : ''}
-      </div>
-      <div class="${card}">
-        <div class="font-bold mb-1">Program Windows Insider</div>
-        ${rowHtml('Kanál Insider', u.insider === 'off' ? 'Nejste zaregistrováni. Získejte předběžné verze Windows.' : 'Jste zaregistrováni v kanálu ' + esc(u.insider) + '.',
-          `<select class="win-input border rounded-lg px-2 py-1.5" onchange="be.wuInsider('${winId}',this.value)">
-            ${[['off', 'Nejsem zaregistrován'], ['dev', 'Kanál Dev'], ['beta', 'Kanál Beta'], ['releasepreview', 'Kanál Release Preview']].map(([v, l]) => `<option value="${v}" ${u.insider === v ? 'selected' : ''}>${l}</option>`).join('')}
-          </select>`)}
+        <div class="font-bold mb-1">Zdroj aktualizací</div>
+        ${rowHtml('update_w11.json na GitHubu', 'Aktualizace jsou zapsané pouze v manifestu v repozitáři tondafox-site/os. Žádné aktualizace nejsou součástí tohoto HTML souboru a žádné se nevymýšlejí.',
+          '<span class="font-semibold">Verze ' + esc(wuInstalledVersion()) + '</span>')}
+        <div class="opacity-65 mt-1 break-all">${esc(wuManifestUrl())}</div>
+        ${u.lastManifest ? `<div class="opacity-75 mt-1">Poslední stažený manifest: verze ${esc(u.lastManifest.version)}${u.lastManifest.title ? ' – ' + esc(u.lastManifest.title) : ''}${u.lastManifest.releaseDate ? ' (' + esc(u.lastManifest.releaseDate) + ')' : ''}</div>` : ''}
       </div>
       <div class="${card}">
         <div class="font-bold mb-2">Historie aktualizací</div>
@@ -19749,22 +19875,10 @@ if (typeof window.githubResolveShareRoute !== 'function') {
     wuActiveHours(key, value) { be.update[key] = value; saveBE(); },
     wuToggle(winId, key) { be.update[key] = !be.update[key]; saveBE(); rerender(winId); refreshSettingsTab('update'); },
     wuDriver(winId, id) {
-      const dr = be.update.drivers.find(x => x.id === id);
-      if (!dr) return;
-      if (!isOnline()) { showSysModal('Windows Update', 'Bez připojení k internetu nelze ovladač stáhnout.'); return; }
-      progressModal('Volitelné aktualizace', ['Stahování: ' + dr.name, 'Instalace ovladače…'], () => {
-        be.update.optionalInstalled.push(id);
-        be.update.history.unshift({ id: uid('wu_'), kb: '', title: dr.name, time: Date.now(), status: 'Úspěšně nainstalováno' });
-        saveBE(); rerender(winId); refreshSettingsTab('update');
-        notify('Windows Update', 'Ovladač byl nainstalován: ' + dr.name);
-      }, 600);
+      showSysModal('Windows Update', 'Ovladače se mimo manifest update_w11.json nenabízejí. Jediným zdrojem aktualizací je manifest na GitHubu.');
     },
     async wuFeature(winId) {
-      if (!isOnline()) { showSysModal('Windows Update', 'Bez připojení k internetu nelze aktualizaci funkcí stáhnout.'); return; }
-      const wasInsider = be.update.insider;
-      if (wasInsider === 'off') be.update.insider = 'releasepreview';
       await checkForUpdates({ force: true });
-      be.update.insider = wasInsider; saveBE();
       rerender(winId); refreshSettingsTab('update');
     },
     wuInsider(winId, value) {
@@ -20308,7 +20422,7 @@ if (typeof window.githubResolveShareRoute !== 'function') {
     zip: { zipCreate, zipParse, crc32, compressSelection, extractZipFile, fileToBytes },
     iso: { mountIso, ejectIso, createIsoFromFolder, parseIso9660, parseIsoManifest },
     defender: { defenderScan, defenderStatus, defenderHistoryAdd },
-    update: { checkForUpdates, applyPendingUpdate, restartWithUpdates, buildString, updateServiceStopped, updatePaused },
+    update: { checkForUpdates, applyPendingUpdate, restartWithUpdates, buildString, updateServiceStopped, updatePaused, manifestUrl: wuManifestUrl, installedVersion: wuInstalledVersion, fetchManifest: wuFetchManifest, compareVersions: wuCompareVersions },
     onedrive: { odStatus, odFreeUp, odKeepOnDevice, odShareLink, odSyncNow, odUsedBytes, odIsSyncedFolder },
     theme: { currentTheme, setTheme, applyTheme },
     profile: { exportProfile, importProfile, scrubSecrets },
