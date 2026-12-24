@@ -1,10 +1,10 @@
 {
   "product": "Windows 11 Pro Simulator",
-  "version": "11.2.24.05",
-  "title": "Aktualizace funkcí a animací",
-  "releaseDate": "2026-12-19",
+  "version": "11.2.25.00",
+  "title": "Merry christmas",
+  "releaseDate": "2026-12-23",
   "releaseNotes": [
-    "Drobné údržbové vydání které přidává pár animací a funkcí"
+    "Vánoční update"
   ],
   "apps": []
 }
