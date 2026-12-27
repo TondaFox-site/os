@@ -1,10 +1,10 @@
 {
   "product": "Windows 11 Pro Simulator",
-  "version": "11.2.26.00",
-  "title": "Merry christmas",
-  "releaseDate": "2026-12-24",
+  "version": "11.2.26.53",
+  "title": "Windows hello",
+  "releaseDate": "2026-12-27",
   "releaseNotes": [
-    "Vánoční update"
+    "přidání funkcí i APEK včetně systémové funkce Windows hello"
   ],
   "apps": []
 }
