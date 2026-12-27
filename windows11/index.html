@@ -7,7 +7,7 @@
 
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Windows 11 Pro (25H2) – v13.1</title>
+  <title>Windows 11 Pro (25H2) – v13.2</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -28184,6 +28184,332 @@ const VIRUSES=[
   }
   syncLegacy();
   window.__batchL = api;
+})();
+
+</script>
+<script>
+/* =====================================================================
+   DÁVKA M (v13.2) – oprava Windows Hello: žádný fallback na přítomnost.
+   Tonda 27.12.2026: zeď před kamerou ho přihlásila. Příčina: v13.1 při
+   nedostupných modelech ukládala jen "sken přítomnosti" (jas/pohyb) a
+   přihlášení tímto příznakem pouštělo dovnitř cokoliv.
+   Oprava: registrace i přihlášení vyžadují skutečně detekovaný obličej
+   s descriptoru z face-api a shodu pod prahem. Zeď/žádný obličej nikdy
+   neprojde. Starý příznak bez descriptoru se zneplatní.
+   Aditivní modul nad v13.1, přepisuje enrollFace/faceLogin v __batchL.
+   ===================================================================== */
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const FACE_CDN = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js';
+  const FACE_MODELS = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model/';
+  const MATCH_THRESHOLD = 0.5;      // zpřísněno z 0.55
+  const LOGIN_MATCH_FRAMES = 2;     // 2 shodné snímky po sobě
+  const ENROLL_SAMPLES = 3;         // 3 vzorky téhož obličeje
+
+  const L = window.__batchL;
+  if (!L) return;
+  const BL = L.state();
+  const timeouts = () => Object.assign(
+    { noFaceMs: 12000, totalMs: 30000, interval: 350, loaderMs: 45000 },
+    window.__batchMTimeouts || {});
+
+  function saveBL() { try { lsSet('batchL', BL); } catch (e) {} }
+  function syncBkFace() {
+    try {
+      const bk = window.__batchK && window.__batchK.state();
+      if (bk) { bk.hello.face = !!BL.face; window.__batchK.saveBK(); }
+    } catch (e) {}
+  }
+  function validDescriptor(d) {
+    if (!d || d.length !== 128) return false;
+    let norm = 0;
+    for (let i = 0; i < d.length; i++) {
+      if (!Number.isFinite(d[i])) return false;
+      norm += d[i] * d[i];
+    }
+    return norm > 0;
+  }
+  function distance(a, b) {
+    let s = 0; const n = Math.min(a.length, b.length);
+    for (let i = 0; i < n; i++) { const d = a[i] - b[i]; s += d * d; }
+    return Math.sqrt(s);
+  }
+
+  /* --- Migrace: starý Hello stav bez skutečného descriptoru zneplatnit.
+         Platí pro legacy příznak z v13 i fallback v13.1 i poškozený plain. */
+  function invalidateLegacyFace() {
+    if (!BL.face) return false;
+    const hasEnc = !!(BL.face.enc && BL.face.enc.data);
+    const hasPlain = validDescriptor(BL.face.plain);
+    if (hasEnc || hasPlain) return false;
+    BL.face = null;
+    BL.faceNeedsReregister = true;
+    if (BL.defaultMethod === 'face') BL.defaultMethod = null;
+    saveBL(); syncBkFace();
+    return true;
+  }
+  invalidateLegacyFace();
+
+  /* ---------- face-api.js líně z CDN (žádný fallback na přítomnost) ---------- */
+  let faceApiPromise = null;
+  async function ensureModels(fa) {
+    const nets = [fa.nets.tinyFaceDetector, fa.nets.faceLandmark68Net, fa.nets.faceRecognitionNet];
+    for (const net of nets) {
+      if (net && !net.isLoaded) await net.loadFromUri(FACE_MODELS);
+    }
+    return fa;
+  }
+  function loadFaceApi() {
+    if (window.faceapi && window.faceapi.nets) {
+      return ensureModels(window.faceapi);
+    }
+    if (faceApiPromise) return faceApiPromise;
+    const T = timeouts();
+    faceApiPromise = new Promise((resolve, reject) => {
+      if (navigator.onLine === false) { reject(new Error('offline')); return; }
+      const s = document.createElement('script');
+      let done = false;
+      const fail = e => { if (!done) { done = true; reject(e); } };
+      s.src = FACE_CDN;
+      s.onload = async () => {
+        try { const fa = await ensureModels(window.faceapi); if (!done) { done = true; resolve(fa); } }
+        catch (e) { fail(e); }
+      };
+      s.onerror = () => fail(new Error('cdn'));
+      document.head.appendChild(s);
+      setTimeout(() => fail(new Error('timeout')), T.loaderMs);
+    }).catch(e => { faceApiPromise = null; throw e; });
+    return faceApiPromise;
+  }
+
+  /* ---------- kamera + rámeček kolem obličeje ---------- */
+  let stream = null;
+  function stopCamera() {
+    if (stream) { stream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} }); stream = null; }
+  }
+  async function openCamera(videoEl, statusEl) {
+    stopCamera();
+    try { L.stopCam(); } catch (e) {}
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      statusEl.textContent = 'Kamera není v tomto prohlížeči dostupná. Použij jiný způsob přihlášení.';
+      return false;
+    }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+    } catch (e) {
+      statusEl.textContent = 'Kamera nebyla povolena. Povol ji v prohlížeči, nebo použij jiný způsob přihlášení.';
+      return false;
+    }
+    videoEl.srcObject = stream;
+    try { await videoEl.play(); } catch (e) {}
+    return true;
+  }
+  function overlayFor(videoEl) {
+    const parent = videoEl.parentElement;
+    if (!parent) return null;
+    let cv = parent.querySelector(':scope > canvas.bl-face-box');
+    if (!cv) {
+      cv = document.createElement('canvas');
+      cv.className = 'bl-face-box';
+      cv.style.cssText = 'position:absolute;pointer-events:none;z-index:2';
+      if (getComputedStyle(parent).position === 'static') parent.style.position = 'relative';
+      parent.appendChild(cv);
+    }
+    return cv;
+  }
+  function drawBox(videoEl, box) {
+    try {
+      const cv = overlayFor(videoEl);
+      if (!cv) return;
+      const w = videoEl.clientWidth || 320, h = videoEl.clientHeight || 240;
+      cv.width = w; cv.height = h;
+      cv.style.left = (videoEl.offsetLeft || 0) + 'px';
+      cv.style.top = (videoEl.offsetTop || 0) + 'px';
+      cv.style.width = w + 'px'; cv.style.height = h + 'px';
+      const cx = cv.getContext('2d');
+      if (!cx) return;
+      cx.clearRect(0, 0, w, h);
+      if (!box) return;
+      const vw = videoEl.videoWidth || 640, vh = videoEl.videoHeight || 480;
+      const sx = w / vw, sy = h / vh;
+      // Náhled je zrcadlový (scaleX(-1)), rámeček zrcadlíme také.
+      const x = w - (box.x + box.width) * sx;
+      cx.strokeStyle = '#4cc2ff'; cx.lineWidth = 3;
+      cx.strokeRect(x, box.y * sy, box.width * sx, box.height * sy);
+    } catch (e) {}
+  }
+
+  /* ---------- sken: jen skutečný obličej s descriptoru ----------
+     mode 'enroll': 3 vzorky téhož obličeje -> průměrný descriptor.
+     mode 'login':  2 po sobě jdoucí snímky pod prahem od uloženého.
+     Vrací {ok:true, descriptor} nebo {ok:false, reason}.
+     Zeď/prázdno = žádná detekce = nikdy úspěch. */
+  async function scanFace(videoEl, statusEl, mode, stored) {
+    const T = timeouts();
+    let fa;
+    try {
+      statusEl.textContent = 'Načítám modely rozpoznávání obličeje…';
+      fa = await loadFaceApi();
+    } catch (e) {
+      statusEl.textContent = navigator.onLine === false
+        ? 'Jsi offline – modely rozpoznávání obličeje se nemohou stáhnout. Nic se neuložilo. Připoj se k internetu, nebo použij PIN/heslo.'
+        : 'Modely rozpoznávání se nepodařilo stáhnout. Nic se neuložilo. Zkontroluj internet, nebo použij PIN/heslo.';
+      return { ok: false, reason: 'models' };
+    }
+    if (!(await openCamera(videoEl, statusEl))) return { ok: false, reason: 'camera' };
+    const samples = [];
+    let streak = 0, foreign = 0;
+    const start = Date.now();
+    let lastFaceAt = start;
+    statusEl.textContent = 'Hledám obličej… dívej se do kamery.';
+    try {
+      while (Date.now() - start < T.totalMs) {
+        let det = null;
+        try {
+          det = await fa.detectSingleFace(videoEl, new fa.TinyFaceDetectorOptions())
+            .withFaceLandmarks().withFaceDescriptor();
+        } catch (e) { det = null; }
+        const desc = det && validDescriptor(det.descriptor) ? det.descriptor : null;
+        if (desc) {
+          lastFaceAt = Date.now();
+          drawBox(videoEl, det.detection && det.detection.box);
+          if (mode === 'enroll') {
+            if (samples.length && distance(desc, samples[0]) >= MATCH_THRESHOLD) {
+              samples.length = 0; // jiný obličej – začít znovu
+              statusEl.textContent = 'Obličej nalezen… skenuji (0/' + ENROLL_SAMPLES + ')';
+            }
+            samples.push(Float32Array.from(desc));
+            statusEl.textContent = 'Obličej nalezen… skenuji (' + samples.length + '/' + ENROLL_SAMPLES + ')';
+            if (samples.length >= ENROLL_SAMPLES) {
+              const avg = new Float32Array(128);
+              samples.forEach(s => { for (let i = 0; i < 128; i++) avg[i] += s[i] / samples.length; });
+              statusEl.textContent = 'Rozpoznávám… hotovo.';
+              return { ok: true, descriptor: avg };
+            }
+          } else {
+            statusEl.textContent = 'Obličej nalezen… rozpoznávám.';
+            if (distance(desc, stored) < MATCH_THRESHOLD) {
+              streak++; foreign = 0;
+              statusEl.textContent = 'Rozpoznávám… shoda (' + streak + '/' + LOGIN_MATCH_FRAMES + ')';
+              if (streak >= LOGIN_MATCH_FRAMES) return { ok: true, descriptor: desc };
+            } else {
+              streak = 0; foreign++;
+              statusEl.textContent = 'Obličej nebyl rozpoznán.';
+              if (foreign >= 3) return { ok: false, reason: 'foreign' };
+            }
+          }
+        } else {
+          drawBox(videoEl, null);
+          if (mode === 'login' && foreign > 0) statusEl.textContent = 'Obličej nebyl rozpoznán. Hledám obličej…';
+          else statusEl.textContent = 'Hledám obličej… dívej se do kamery.';
+          if (Date.now() - lastFaceAt > T.noFaceMs) return { ok: false, reason: 'noface' };
+        }
+        await new Promise(r => setTimeout(r, T.interval));
+      }
+      return { ok: false, reason: samples.length || streak ? 'timeout' : 'noface' };
+    } finally {
+      stopCamera();
+      drawBox(videoEl, null);
+    }
+  }
+
+  function refreshSettings() {
+    try { openWindows.filter(w => w.appId === 'settings').forEach(w => renderWindowContent(w)); } catch (e) {}
+    setTimeout(injectNotice, 350);
+  }
+  function injectNotice() {
+    try {
+      document.querySelectorAll('#bl-settings').forEach(card => {
+        let note = card.querySelector('#bl-reregister-note');
+        if (BL.faceNeedsReregister && !BL.face) {
+          if (!note) {
+            note = document.createElement('p');
+            note.id = 'bl-reregister-note';
+            note.className = 'bk-small';
+            note.innerHTML = '<b>Obličej je potřeba znovu zaregistrovat.</b> Starý sken neměl uložený otisk obličeje, takže se jím už nedá přihlásit. Klikni na Přidat obličej a dívej se do kamery.';
+            const st = card.querySelector('#bl-face-status');
+            if (st && st.parentElement) st.parentElement.insertBefore(note, st);
+            else card.appendChild(note);
+          }
+        } else if (note) note.remove();
+      });
+    } catch (e) {}
+  }
+  setInterval(injectNotice, 1200);
+
+  /* ---------- registrace: bez obličeje se NIC neuloží ---------- */
+  async function enrollFace() {
+    const v = $('bl-face-video') || $('bk-hello-video');
+    const s = $('bl-face-status') || $('bk-hello-status');
+    if (!v || !s) return false;
+    const res = await scanFace(v, s, 'enroll', null);
+    if (!res.ok) {
+      if (res.reason === 'noface' || res.reason === 'timeout') {
+        s.textContent = 'Obličej nebyl nalezen, namiř kameru na obličej. Nic se neuložilo.';
+      }
+      // models/camera: hláška už je ve statusu. Žádný fallback, žádný falešný otisk.
+      return false;
+    }
+    await L._storeDescriptor(res.descriptor);
+    BL.faceNeedsReregister = false;
+    saveBL(); syncBkFace();
+    s.textContent = 'Hotovo. Otisk obličeje je uložený' +
+      (BL.face && BL.face.protected ? ' a zašifrovaný.' : ' (bez PINu/hesla není chráněný).');
+    try { toast('Windows Hello obličej nastaven.'); } catch (e) {}
+    refreshSettings();
+    return true;
+  }
+
+  /* ---------- přihlášení: pustí jen shoda descriptoru ---------- */
+  async function faceLogin() {
+    const v = $('bl-lock-video'), s = $('bl-lock-status');
+    if (!v || !s) return false;
+    if (BL.requireCredential) {
+      s.textContent = 'Nejdřív zadej PIN nebo heslo.';
+      L.useMethod(BL.credentials.pin ? 'pin' : 'password');
+      return false;
+    }
+    invalidateLegacyFace();
+    const stored = BL.face ? await L._loadDescriptor() : null;
+    if (!stored || !validDescriptor(stored)) {
+      if (BL.face) { BL.face = null; BL.faceNeedsReregister = true; saveBL(); syncBkFace(); }
+      s.textContent = 'Obličej je potřeba znovu zaregistrovat v Nastavení. Použij jiný způsob přihlášení.';
+      return false;
+    }
+    v.style.display = 'block';
+    const res = await scanFace(v, s, 'login', Float32Array.from(stored));
+    v.style.display = 'none';
+    if (res.ok) {
+      BL.failCount = 0; BL.requireCredential = false; saveBL();
+      s.textContent = 'Shoda – vítej zpět!';
+      setTimeout(() => { try { doLoginSuccess(); } catch (e) {} }, 350);
+      return true;
+    }
+    BL.failCount = (BL.failCount || 0) + 1;
+    if (BL.failCount >= 3) BL.requireCredential = true;
+    saveBL();
+    s.textContent = BL.requireCredential
+      ? 'Obličej nebyl rozpoznán. Zadej PIN nebo heslo.'
+      : 'Obličej nebyl rozpoznán. Zkus to znovu, nebo použij jiný způsob přihlášení.';
+    if (BL.requireCredential) {
+      setTimeout(() => L.useMethod(BL.credentials.pin ? 'pin' : 'password'), 900);
+    }
+    return false;
+  }
+
+  L.enrollFace = enrollFace;
+  L.faceLogin = faceLogin;
+  if (window.__batchK) {
+    window.__batchK.helloEnroll = () => enrollFace();
+    window.__batchK.helloLogin = () => { L.useMethod('face'); return faceLogin(); };
+  }
+  window.__batchM = {
+    threshold: MATCH_THRESHOLD,
+    enrollFace, faceLogin,
+    _injectNotice: injectNotice,
+    _invalidateLegacyFace: invalidateLegacyFace
+  };
 })();
 
 </script>
