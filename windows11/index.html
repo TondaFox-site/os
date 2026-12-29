@@ -7,7 +7,7 @@
 
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Windows 11 Pro (25H2) – v15.4</title>
+  <title>Windows 11 Pro (25H2) – v15.5</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -20475,7 +20475,7 @@ if (typeof window.githubResolveShareRoute !== 'function') {
       network: { proxy: false, proxyAddr: '', proxyPort: '', doh: 'Automaticky', sharingDiscovery: true, fileSharing: false, dataLimit: 0 },
       personal: { slideshow: false, slideshowMin: 10, fit: 'Vyplnit', accentAuto: false, transparency: true, titleBarColor: false, lockBackground: 'Windows – zajímavosti', lockStatusApp: 'Počasí', lockFunFacts: true, startRecent: true, startRecommended: true, taskbarAutoHide: false, taskbarBadges: true, searchStyle: 'Pole', showTaskView: true, showWidgets: true, showChat: true, cornerOverflow: true, fontsInstalled: [] },
       appsSet: { sort: 'Název', filter: 'Vše', optional: { mediaplayer: true, xps: false, faxscan: false, steps: false }, startup: { onedrive: true, defender: true, teams: false, spotify: false, steam: false, discord: false }, videoHdr: false, videoBattery: 'Optimalizovat pro výdrž baterie', offlineMaps: false },
-      accountsSet: { emailAccounts: [], dynamicLock: false, helloFace: false, helloFinger: false, kioskApp: '', family: [], backup: { onedrive: true, rememberApps: true, rememberPrefs: true } },
+      accountsSet: { emailAccounts: [], dynamicLock: false, kioskApp: '', family: [], backup: { onedrive: true, rememberApps: true, rememberPrefs: true } },
       timeLang: { autoTz: true, tz: 'Europe/Prague', extraClocks: false, languages: ['Čeština'], regional: 'Čeština (Česko)', autocorrect: true, suggestions: true, voiceTyping: true, speechRate: 1 },
       gaming: { captureQuality: '1080p', captureMic: true, captureCursor: true, captureBg: false, gpuPref: {} },
       access: { textSize: 100, animations: true, scrollbars: false, pointerSize: 1, pointerColor: 'white', textCursor: false, magnifier: false, magnifierZoom: 2, colorFilter: 'none', contrastTheme: 'none', narrator: false, narratorRate: 1, visualAlerts: false, stickyKeys: false, filterKeys: false, toggleKeys: false },
@@ -20796,8 +20796,6 @@ if (typeof window.githubResolveShareRoute !== 'function') {
       ]},
       { title: 'Možnosti přihlášení – další', items: [
         T('s.accountsSet.dynamicLock', 'Dynamický zámek (zamknout, když odejdete)'),
-        BTN('Nastavit Windows Hello – obličej (simulace)', 'helloFace'),
-        BTN('Nastavit Windows Hello – otisk prstu (simulace)', 'helloFinger'),
         SEL('s.accountsSet.kioskApp', 'Režim kiosku – aplikace', ['', 'edge', 'store', 'photos', 'maps'])
       ]},
       { title: 'Zálohování Windows', items: [
@@ -20882,8 +20880,6 @@ if (typeof window.githubResolveShareRoute !== 'function') {
     security: [
       { title: 'Další zabezpečení', items: [
         BTN('Oprávnění aplikací (soukromí)', 'gotoPrivacy'),
-        BTN('Windows Hello – obličej (simulace)', 'helloFace'),
-        BTN('Windows Hello – otisk prstu (simulace)', 'helloFinger')
       ]}
     ]
   };
@@ -21043,12 +21039,7 @@ if (typeof window.githubResolveShareRoute !== 'function') {
     if (action === 'openOsk') { openApp('osk'); return; }
     if (action === 'toggleSeconds') { sysState.showSeconds = !sysState.showSeconds; try { saveSysState(); } catch (e) {} notify('Hlavní panel', 'Sekundy v hodinách: ' + (sysState.showSeconds ? 'zobrazují se' : 'skryté'), ICON('clock')); return; }
     if (action === 'toggleGameMode') { sysState.gameMode = !sysState.gameMode; try { saveSysState(); } catch (e) {} notify('Hraní her', 'Režim hry: ' + (sysState.gameMode ? 'zapnutý' : 'vypnutý'), ICON('xbox')); return; }
-    if (action === 'helloFace' || action === 'helloFinger') {
-      const key = action === 'helloFace' ? 'helloFace' : 'helloFinger';
-      S.accountsSet[key] = true; saveBF();
-      notify('Windows Hello', (key === 'helloFace' ? 'Rozpoznávání obličeje' : 'Otisk prstu') + ' byl nastaven (simulace).', ICON('face-id'));
-      return;
-    }
+    if (action === 'gotoSignIn') { openApp('settings', { tab: 'accounts' }); return; }
     if (action === 'speechTest' || action === 'narratorTest') {
       if (window.speechSynthesis) { const u = new SpeechSynthesisUtterance('Ahoj, toto je hlas Windows. Rozpoznávání řeči funguje.'); u.lang = 'cs-CZ'; speechSynthesis.speak(u); }
       else notify('Řeč', 'Rozpoznávání řeči není v tomto prohlížeči dostupné.', ICON('microphone'));
@@ -26439,99 +26430,13 @@ const VIRUSES=[
     if (helloTimer) { clearInterval(helloTimer); helloTimer = null; }
     if (helloStream) { helloStream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} }); helloStream = null; }
   }
-  async function startHelloScan(videoEl, statusEl, onDone) {
-    stopHelloCamera();
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      statusEl.textContent = 'Kamera není v tomto prohlížeči dostupná. Použij PIN nebo heslo.';
-      return false;
-    }
-    let stream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
-    } catch (e) {
-      statusEl.textContent = 'Kamera nebyla povolena. Povol ji v prohlížeči, nebo použij PIN/heslo.';
-      return false;
-    }
-    helloStream = stream;
-    videoEl.srcObject = stream;
-    try { await videoEl.play(); } catch (e) {}
-    statusEl.textContent = 'Dívej se do kamery… hledám obličej.';
-    const canvas = document.createElement('canvas'); canvas.width = 160; canvas.height = 120;
-    const cx = canvas.getContext('2d', { willReadFrequently: true });
-    let detector = null;
-    try { if (window.FaceDetector) detector = new window.FaceDetector({ fastMode: true }); } catch (e) {}
-    let prev = null, hits = 0, tries = 0;
-    helloTimer = setInterval(async () => {
-      tries++;
-      let found = false;
-      try {
-        if (detector) {
-          const faces = await detector.detect(videoEl);
-          found = faces && faces.length > 0;
-        } else if (cx) {
-          cx.drawImage(videoEl, 0, 0, 160, 120);
-          const d = cx.getImageData(40, 15, 80, 90).data;
-          let sum = 0, n = 0;
-          for (let i = 0; i < d.length; i += 16) { sum += (d[i] + d[i + 1] + d[i + 2]) / 3; n++; }
-          const avg = sum / Math.max(1, n);
-          const moved = prev === null ? 0 : Math.abs(avg - prev);
-          prev = avg;
-          found = avg > 35 && avg < 245 && (moved > 1.2 || tries > 4);
-        }
-      } catch (e) {}
-      if (found) {
-        hits++;
-        statusEl.textContent = 'Obličej nalezen… ověřuji (' + hits + '/3)';
-        if (hits >= 3) { stopHelloCamera(); onDone(true); }
-      } else if (tries > 40) {
-        stopHelloCamera();
-        statusEl.textContent = 'Obličej se nepodařilo najít. Zkus lepší světlo, nebo použij PIN/heslo.';
-        onDone(false);
-      }
-    }, 450);
-    return true;
-  }
-  function helloSettingsHtml() {
-    return card('Windows Hello – obličej',
-      '<p class="bk-small">Skutečný sken kamerou tohoto zařízení. Ukládá se jen příznak, že je Hello nastavené – žádný snímek ani biometrické údaje.</p>' +
-      '<div class="bk-row"><span class="bk-badge">' + (BK.hello.face ? 'Obličej je nastavený' : 'Obličej není nastavený') + '</span></div>' +
-      '<div class="bk-scan-ring"><video id="bk-hello-video" class="bk-hello-video" playsinline muted></video></div>' +
-      '<p id="bk-hello-status" class="bk-small">Kamera se zapne až po kliknutí.</p>' +
-      '<div class="bk-row">' +
-      btn(BK.hello.face ? 'Znovu nastavit obličej' : 'Nastavit obličej', 'helloEnroll()', 'primary') +
-      (BK.hello.face ? btn('Odebrat obličej', 'helloRemove()') : '') +
-      btn('Vypnout kameru', 'helloStop()') + '</div>') +
-      card('Windows Hello – otisk prstu',
-      '<p class="bk-small">Simulovaný otisk: podrž tlačítko, dokud se nenaplní.</p>' +
-      '<div class="bk-row"><span class="bk-badge">' + (BK.hello.finger ? 'Otisk je nastavený' : 'Otisk není nastavený') + '</span></div>' +
-      '<button class="bk-btn primary" onmousedown="__batchK.fingerHold(this)" onmouseup="__batchK.fingerRelease()" onmouseleave="__batchK.fingerRelease()">Podržet pro otisk</button>' +
-      '<span id="bk-finger-status" class="bk-small"></span>');
-  }
+  /* v15.5: přítomnostní sken odstraněn – obličej ověřuje jen modul 97. */
+  function helloSettingsHtml() { return ''; } /* v15.5: Hello jen jednou v Účtech (modul 97) */
   let fingerTimer = null;
   const api = {
     helloStop() { stopHelloCamera(); const s = $('bk-hello-status'); if (s) s.textContent = 'Kamera je vypnutá.'; },
     helloRemove() { BK.hello.face = false; BK.hello.faceAt = null; saveBK(); stopHelloCamera(); toastK('Windows Hello obličej odebrán.'); refreshSettingsK(); },
-    async helloEnroll() {
-      const v = $('bk-hello-video'), s = $('bk-hello-status');
-      if (!v || !s) return;
-      await startHelloScan(v, s, ok => {
-        if (ok) {
-          BK.hello.face = true; BK.hello.faceAt = now(); saveBK();
-          s.textContent = 'Hotovo. Obličej je nastavený, příště se přihlásíš pohledem do kamery.';
-          notifyK('Windows Hello', 'Rozpoznávání obličeje bylo nastaveno.');
-          logReliability('hello', 'Windows Hello obličej nastaven.');
-          refreshSettingsK();
-        }
-      });
-    },
-    fingerHold(el) {
-      let p = 0; const s = $('bk-finger-status');
-      fingerTimer = setInterval(() => {
-        p += 10; if (s) s.textContent = 'Skenuji otisk… ' + p + ' %';
-        if (p >= 100) { clearInterval(fingerTimer); BK.hello.finger = true; saveBK(); if (s) s.textContent = 'Otisk nastavený.'; refreshSettingsK(); }
-      }, 120);
-    },
-    fingerRelease() { if (fingerTimer) clearInterval(fingerTimer); }
+    async helloEnroll() { if (window.__batchL) return window.__batchL.enrollFace(); }
   };
   /* Hello na zamykací obrazovce: tlačítko + sken, fallback PIN/heslo zůstává. */
   function injectHelloLock() {
@@ -26545,17 +26450,7 @@ const VIRUSES=[
       '<button class="bk-btn primary" onclick="__batchK.helloLogin()">Přihlásit se obličejem (Windows Hello)</button>';
     view.appendChild(box);
   }
-  api.helloLogin = async function () {
-    const v = $('bk-lock-video'), s = $('bk-lock-status');
-    if (!v || !s) return;
-    v.style.display = 'block';
-    await startHelloScan(v, s, ok => {
-      if (ok) {
-        s.textContent = 'Vítej zpět!';
-        setTimeout(() => { try { doLoginSuccess(); } catch (e) {} }, 400);
-      } else v.style.display = 'none';
-    });
-  };
+  api.helloLogin = async function () { if (window.__batchL) { window.__batchL.useMethod('face'); return window.__batchL.faceLogin(); } };
   setInterval(injectHelloLock, 1200);
   const helloLockButton = injectHelloLock;
   function refreshSettingsK() {
@@ -27795,37 +27690,7 @@ const VIRUSES=[
     samples.forEach(s => { for (let i = 0; i < avg.length; i++) avg[i] += s[i] / samples.length; });
     return avg;
   }
-  /* Záložní detekce přítomnosti z v13 (jen registrace bez modelů). */
-  async function capturePresence(videoEl, statusEl) {
-    if (!(await openCamera(videoEl, statusEl))) return false;
-    statusEl.textContent = 'Dívej se do kamery… hledám obličej.';
-    const canvas = document.createElement('canvas'); canvas.width = 160; canvas.height = 120;
-    const cx = canvas.getContext('2d', { willReadFrequently: true });
-    let detector = null;
-    try { if (window.FaceDetector) detector = new window.FaceDetector({ fastMode: true }); } catch (e) {}
-    let prev = null, hits = 0;
-    for (let tries = 0; tries < 40 && hits < 3; tries++) {
-      let found = false;
-      try {
-        if (detector) { const f = await detector.detect(videoEl); found = !!(f && f.length); }
-        else if (cx) {
-          cx.drawImage(videoEl, 0, 0, 160, 120);
-          const d = cx.getImageData(40, 15, 80, 90).data;
-          let sum = 0, n = 0;
-          for (let i = 0; i < d.length; i += 16) { sum += (d[i] + d[i + 1] + d[i + 2]) / 3; n++; }
-          const avg = sum / Math.max(1, n);
-          const moved = prev === null ? 0 : Math.abs(avg - prev);
-          prev = avg;
-          found = avg > 35 && avg < 245 && (moved > 1.2 || tries > 4);
-        }
-      } catch (e) {}
-      if (found) { hits++; statusEl.textContent = 'Obličej nalezen… ověřuji (' + hits + '/3)'; }
-      await new Promise(r => setTimeout(r, 450));
-    }
-    stopCamera();
-    return hits >= 3;
-  }
-
+  /* v15.5: žádný fallback na přítomnost. Bez modelů se nic neuloží. */
   /* ---------- ověření PIN/hesla ---------- */
   async function verifyCredential(method, value) {
     const c = BL.credentials[method];
@@ -27883,11 +27748,8 @@ const VIRUSES=[
         btnL(BL.face ? 'Aktualizovat obličej' : 'Přidat obličej', 'enrollFace()', 'primary') +
         (BL.face ? btnL('Odstranit obličej', 'removeFace()') : '') +
         btnL('Vypnout kameru', 'stopCam()') + '</div>') +
-      methodRow('finger', 'Simulovaný otisk prstu: podrž tlačítko, dokud se nenaplní.',
-        '<div class="bk-row"><button class="bk-btn primary" onmousedown="__batchL.fingerHold()" onmouseup="__batchL.fingerRelease()" onmouseleave="__batchL.fingerRelease()">' +
-        (BL.finger ? 'Aktualizovat otisk' : 'Přidat otisk') + '</button>' +
-        (BL.finger ? btnL('Odstranit otisk', 'removeFinger()') : '') +
-        '<span id="bl-finger-status" class="bk-small"></span></div>') +
+      methodRow('finger', 'Otisk ověřuje tvoje zařízení přes WebAuthn (pravé Windows Hello / otisk na mobilu).',
+        '<div id="bl-finger-slot"></div>') +
       methodRow('pin', 'Číselný PIN pro rychlé přihlášení.',
         '<div class="bk-row"><input class="bk-input" id="bl-pin-new" type="password" inputmode="numeric" placeholder="Nový PIN (min. 4 číslice)">' +
         btnL(BL.credentials.pin ? 'Změnit PIN' : 'Přidat PIN', 'savePin()', 'primary') +
@@ -27921,7 +27783,7 @@ const VIRUSES=[
 
   let fingerTimer = null;
   const api = {
-    state: () => BL,
+    state: () => BL, _injectSettings: () => injectSettings(),
     activeMethods, defaultMethod,
     stopCam() { stopCamera(); const s = $('bl-face-status'); if (s) s.textContent = 'Kamera je vypnutá.'; },
     setDefault(m) {
@@ -27940,13 +27802,6 @@ const VIRUSES=[
         toastL('Windows Hello obličej nastaven.');
         refreshSettings(); return true;
       }
-      // Fallback: modely nedostupné -> dosavadní detekce přítomnosti.
-      if (await capturePresence(v, s)) {
-        BL.face = { legacy: true, at: now(), protected: false };
-        saveBL(); syncLegacy();
-        s.textContent = 'Modely rozpoznávání nejsou dostupné, uložil se jen základní sken přítomnosti. Až bude internet, obličej aktualizuj.';
-        refreshSettings(); return true;
-      }
       return false;
     },
     removeFace() {
@@ -27956,19 +27811,7 @@ const VIRUSES=[
       toastL('Windows Hello obličej odstraněn.');
       refreshSettings(); return true;
     },
-    fingerHold() {
-      let p = 0; const s = $('bl-finger-status');
-      clearInterval(fingerTimer);
-      fingerTimer = setInterval(() => {
-        p += 10; if (s) s.textContent = 'Skenuji otisk… ' + p + ' %';
-        if (p >= 100) {
-          clearInterval(fingerTimer); BL.finger = true; saveBL(); syncLegacy();
-          if (s) s.textContent = 'Otisk nastavený.';
-          toastL('Windows Hello otisk nastaven.'); refreshSettings();
-        }
-      }, 120);
-    },
-    fingerRelease() { if (fingerTimer) clearInterval(fingerTimer); },
+    enrollFinger() { if (window.__v155hello) return window.__v155hello.enrollFinger(); return false; },
     removeFinger() {
       BL.finger = false;
       if (BL.defaultMethod === 'finger') BL.defaultMethod = null;
@@ -28067,8 +27910,8 @@ const VIRUSES=[
     if (currentMethod === 'finger') {
       if (label) label.textContent = 'Windows Hello – otisk prstu';
       box.innerHTML =
-        '<p id="bl-lock-status" style="font-size:12px;opacity:.95;margin:6px 0">Podrž tlačítko pro sken otisku.</p>' +
-        '<button class="bk-btn primary" onmousedown="__batchL.fingerLoginHold()" onmouseup="__batchL.fingerRelease()" onmouseleave="__batchL.fingerRelease()">Podržet pro otisk</button>' + otherHtml;
+        '<p id="bl-lock-status" style="font-size:12px;opacity:.95;margin:6px 0">Ověření otiskem přes tvoje zařízení (WebAuthn).</p>' +
+        '<button class="bk-btn primary" onclick="__batchL.fingerLogin()">Ověřit otiskem</button>' + otherHtml;
     }
   }
   Object.assign(api, {
@@ -28101,32 +27944,10 @@ const VIRUSES=[
         if (BL.requireCredential) setTimeout(() => renderLockMethod(BL.credentials.pin ? 'pin' : 'password'), 900);
         return false;
       }
-      // Starý sken bez otisku: detekce přítomnosti jako ve v13.
-      const ok = await capturePresence(v, s);
-      v.style.display = 'none';
-      if (ok) {
-        BL.failCount = 0; saveBL();
-        s.textContent = 'Vítej zpět!';
-        setTimeout(() => { try { doLoginSuccess(); } catch (e) {} }, 350);
-        return true;
-      }
-      s.textContent = 'Obličej se nepodařilo najít. Použij jiný způsob přihlášení.';
+      s.textContent = 'Obličej je potřeba znovu zaregistrovat v Nastavení. Použij jiný způsob přihlášení.';
       return false;
     },
-    fingerLoginHold() {
-      if (BL.requireCredential) { renderLockMethod(BL.credentials.pin ? 'pin' : 'password'); return; }
-      let p = 0; const s = $('bl-lock-status');
-      clearInterval(fingerTimer);
-      fingerTimer = setInterval(() => {
-        p += 10; if (s) s.textContent = 'Skenuji otisk… ' + p + ' %';
-        if (p >= 100) {
-          clearInterval(fingerTimer);
-          BL.failCount = 0; BL.requireCredential = false; saveBL();
-          if (s) s.textContent = 'Vítej zpět!';
-          setTimeout(() => { try { doLoginSuccess(); } catch (e) {} }, 350);
-        }
-      }, 120);
-    }
+    fingerLogin() { if (window.__v155hello) return window.__v155hello.fingerLogin(); return false; }
   });
 
   /* Přepiš vstupní body přihlášení, ať výchozí způsob platí všude. */
@@ -37638,6 +37459,841 @@ const F={taskmgr:'Hledání procesu|Řazení procesů podle CPU/paměti/názvu|O
     createFile, importFileObject, importFromSimFiles, saveCurrent, saveEntry,
     exportExe, runCurrent, deleteFile, commit, problemsFor, isTextFile, TEXT_EXTS,
     renderVS, uiFor
+  };
+})();
+
+</script>
+<script>
+/* ===== modul 97-hello-settings.js ===== */
+/* =====================================================================
+   v15.5 – Windows Hello + Nastavení (oprava podle Antonína 29. 12. 2026)
+   - Obličej: normalizace světla (více variant snímku), živé rady podle
+     jasu, sada descriptorů, práh 0,58, 2 shodné snímky. Žádná
+     přítomnost: zeď/ruka/cizí obličej nikdy neprojde.
+   - Otisk: jen WebAuthn platform authenticator (pravé ověření
+     zařízení). Žádné držení tlačítka myši. Když WebAuthn nejde
+     (file://, nepodporované zařízení), poctivě nedostupné.
+   - Nastavení: sjednocený vzhled, deduplikace, scroll se po uložení
+     nevrací nahoru a sekce zůstává.
+   ===================================================================== */
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const L = window.__batchL;
+  if (!L) return;
+  const BL = L.state();
+  const FACE_CDN = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js';
+  const FACE_MODELS = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model/';
+  const MATCH_THRESHOLD = 0.58;
+  const ENROLL_SAMPLES = 6;
+  const timeouts = () => Object.assign(
+    { noFaceMs: 20000, totalMs: 45000, interval: 300, loaderMs: 45000 },
+    window.__v155Timeouts || window.__batchMTimeouts || {});
+
+  function saveBL() { try { lsSet('batchL', BL); } catch (e) {} }
+  function toast155(m) { try { toast(m); } catch (e) {} }
+
+  /* ---------- zneplatnění starého falešného otisku ---------- */
+  if (BL.finger === true || BL.finger === undefined) {
+    if (BL.finger === true) BL.fingerNeedsReregister = true;
+    BL.finger = false;
+    if (BL.defaultMethod === 'finger') BL.defaultMethod = null;
+    saveBL();
+  }
+  try {
+    const bk = window.__batchK && window.__batchK.state();
+    if (bk && bk.hello && bk.hello.finger && !(BL.finger && BL.finger.webauthn)) {
+      bk.hello.finger = false; window.__batchK.saveBK();
+    }
+  } catch (e) {}
+
+  /* ================= OBLIČEJ: světlo, varianty, sada descriptorů ===== */
+  function validDescriptor(d) {
+    if (!d || d.length !== 128) return false;
+    let norm = 0;
+    for (let i = 0; i < d.length; i++) {
+      if (!Number.isFinite(d[i])) return false;
+      norm += d[i] * d[i];
+    }
+    return norm > 0;
+  }
+  function distance(a, b) {
+    let s = 0; const n = Math.min(a.length, b.length);
+    for (let i = 0; i < n; i++) { const d = a[i] - b[i]; s += d * d; }
+    return Math.sqrt(s);
+  }
+  /* Vzdálenost ke sadě: nejbližší vzorek + průměr dvou nejbližších. */
+  function matchDistance(desc, set) {
+    const ds = (set || []).filter(validDescriptor).map(s => distance(desc, s)).sort((a, b) => a - b);
+    if (!ds.length) return { min: Infinity, avgNearest: Infinity, match: false };
+    const avgNearest = ds.length > 1 ? (ds[0] + ds[1]) / 2 : ds[0];
+    return { min: ds[0], avgNearest, match: ds[0] < MATCH_THRESHOLD && avgNearest < MATCH_THRESHOLD + 0.04 };
+  }
+  function brightnessAdvice(mean, clippedPct, boxRatio) {
+    if (mean < 55) return 'Je moc tma. Rozsviť světlo nebo se otoč obličejem k oknu.';
+    if (mean < 85) return 'Je tu šero. Zkus víc světla na obličej, pomůže to rozpoznání.';
+    if (mean > 200 || clippedPct > 30) return 'Světlo tě přesvětluje. Otoč se od okna/světla, ať ti nesvítí přímo do obličeje.';
+    if (mean > 175 || clippedPct > 18) return 'Je tu hodně světla. Zkus se trochu otočit od světla.';
+    if (boxRatio != null && boxRatio < 0.16) return 'Přibliž se ke kameře.';
+    if (boxRatio != null && boxRatio > 0.75) return 'Odstup trochu od kamery.';
+    return '';
+  }
+
+  /* Varianty snímku pro různá světla. Pořadí podle naměřeného jasu. */
+  const VARIANTS = ['original', 'bright', 'dark', 'contrast', 'histogram'];
+  function variantOrder(mean) {
+    if (mean < 85) return ['bright', 'histogram', 'contrast', 'original', 'dark'];
+    if (mean > 175) return ['dark', 'contrast', 'histogram', 'original', 'bright'];
+    return ['original', 'contrast', 'bright', 'dark', 'histogram'];
+  }
+  function applyVariant(ctx, w, h, name) {
+    if (name === 'original') return;
+    const img = ctx.getImageData(0, 0, w, h);
+    const d = img.data;
+    if (name === 'histogram') {
+      const hist = new Array(256).fill(0);
+      for (let i = 0; i < d.length; i += 4) hist[Math.round((d[i] + d[i + 1] + d[i + 2]) / 3)]++;
+      const cdf = new Array(256); let acc = 0;
+      const total = w * h;
+      for (let i = 0; i < 256; i++) { acc += hist[i]; cdf[i] = Math.round((acc / total) * 255); }
+      for (let i = 0; i < d.length; i += 4) {
+        for (let c = 0; c < 3; c++) d[i + c] = cdf[d[i + c]];
+      }
+    } else {
+      let mean = 0, n = 0;
+      for (let i = 0; i < d.length; i += 16) { mean += (d[i] + d[i + 1] + d[i + 2]) / 3; n++; }
+      mean /= Math.max(1, n);
+      for (let i = 0; i < d.length; i += 4) {
+        for (let c = 0; c < 3; c++) {
+          let v = d[i + c];
+          if (name === 'bright') v = 255 * Math.pow(v / 255, 0.5);
+          else if (name === 'dark') v = 255 * Math.pow(v / 255, 1.9);
+          else if (name === 'contrast') v = (v - mean) * 1.7 + 128;
+          d[i + c] = Math.max(0, Math.min(255, v));
+        }
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  function frameStats(videoEl) {
+    try {
+      const c = document.createElement('canvas'); c.width = 80; c.height = 60;
+      const cx = c.getContext('2d', { willReadFrequently: true });
+      if (!cx) return { mean: 128, clippedPct: 0 };
+      cx.drawImage(videoEl, 0, 0, 80, 60);
+      const d = cx.getImageData(0, 0, 80, 60).data;
+      let sum = 0, clipped = 0, n = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        const v = (d[i] + d[i + 1] + d[i + 2]) / 3;
+        sum += v; if (v > 245) clipped++; n++;
+      }
+      return { mean: sum / Math.max(1, n), clippedPct: (clipped / Math.max(1, n)) * 100 };
+    } catch (e) { return { mean: 128, clippedPct: 0 }; }
+  }
+  function variantCanvas(videoEl, name) {
+    const w = videoEl.videoWidth || 640, h = videoEl.videoHeight || 480;
+    const c = document.createElement('canvas');
+    c.width = Math.min(w, 640); c.height = Math.round(c.width * h / w);
+    const cx = c.getContext('2d', { willReadFrequently: true });
+    cx.drawImage(videoEl, 0, 0, c.width, c.height);
+    applyVariant(cx, c.width, c.height, name);
+    return c;
+  }
+
+  let faceApiPromise = null;
+  async function ensureModels(fa) {
+    const nets = [fa.nets.tinyFaceDetector, fa.nets.faceLandmark68Net, fa.nets.faceRecognitionNet];
+    for (const net of nets) if (net && !net.isLoaded) await net.loadFromUri(FACE_MODELS);
+    return fa;
+  }
+  function loadFaceApi() {
+    if (window.faceapi && window.faceapi.nets) return ensureModels(window.faceapi);
+    if (faceApiPromise) return faceApiPromise;
+    const T = timeouts();
+    faceApiPromise = new Promise((resolve, reject) => {
+      if (navigator.onLine === false) { reject(new Error('offline')); return; }
+      const s = document.createElement('script');
+      let done = false;
+      const fail = e => { if (!done) { done = true; reject(e); } };
+      s.src = FACE_CDN;
+      s.onload = async () => {
+        try { const fa = await ensureModels(window.faceapi); if (!done) { done = true; resolve(fa); } }
+        catch (e) { fail(e); }
+      };
+      s.onerror = () => fail(new Error('cdn'));
+      document.head.appendChild(s);
+      setTimeout(() => fail(new Error('timeout')), T.loaderMs);
+    }).catch(e => { faceApiPromise = null; throw e; });
+    return faceApiPromise;
+  }
+
+  let stream = null;
+  function stopCamera() {
+    if (stream) { stream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} }); stream = null; }
+  }
+  async function openCamera(videoEl, statusEl) {
+    stopCamera();
+    try { L.stopCam(); } catch (e) {}
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      statusEl.textContent = 'Kamera není v tomto prohlížeči dostupná. Použij jiný způsob přihlášení.';
+      return false;
+    }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false
+      });
+    } catch (e) {
+      statusEl.textContent = 'Kamera nebyla povolena. Povol ji v prohlížeči, nebo použij jiný způsob přihlášení.';
+      return false;
+    }
+    videoEl.srcObject = stream;
+    try { await videoEl.play(); } catch (e) {}
+    return true;
+  }
+  function drawBox(videoEl, box) {
+    try {
+      const parent = videoEl.parentElement; if (!parent) return;
+      let cv = parent.querySelector(':scope > canvas.bl-face-box');
+      if (!cv) {
+        cv = document.createElement('canvas');
+        cv.className = 'bl-face-box';
+        cv.style.cssText = 'position:absolute;pointer-events:none;z-index:2';
+        if (getComputedStyle(parent).position === 'static') parent.style.position = 'relative';
+        parent.appendChild(cv);
+      }
+      const w = videoEl.clientWidth || 320, h = videoEl.clientHeight || 240;
+      cv.width = w; cv.height = h;
+      cv.style.left = (videoEl.offsetLeft || 0) + 'px';
+      cv.style.top = (videoEl.offsetTop || 0) + 'px';
+      cv.style.width = w + 'px'; cv.style.height = h + 'px';
+      const cx = cv.getContext('2d'); if (!cx) return;
+      cx.clearRect(0, 0, w, h);
+      if (!box) return;
+      const vw = videoEl.videoWidth || 640, vh = videoEl.videoHeight || 480;
+      const sx = w / vw, sy = h / vh;
+      const x = w - (box.x + box.width) * sx;
+      cx.strokeStyle = '#4cc2ff'; cx.lineWidth = 3;
+      cx.strokeRect(x, box.y * sy, box.width * sx, box.height * sy);
+    } catch (e) {}
+  }
+
+  /* Detekce na variantách snímku; vrací nejlepší detekci nebo null. */
+  async function detectWithVariants(fa, videoEl) {
+    const stats = frameStats(videoEl);
+    const order = variantOrder(stats.mean);
+    for (const name of order) {
+      let input = videoEl;
+      if (name !== 'original') {
+        try { input = variantCanvas(videoEl, name); } catch (e) { continue; }
+      }
+      for (const inputSize of [416, 320]) {
+        try {
+          const opts = new fa.TinyFaceDetectorOptions({ inputSize, scoreThreshold: 0.3 });
+          const det = await fa.detectSingleFace(input, opts).withFaceLandmarks().withFaceDescriptor();
+          if (det && validDescriptor(det.descriptor)) {
+            return { det, variant: name, stats };
+          }
+        } catch (e) {}
+        if (name === 'original' && inputSize === 416) break; // další varianty mají přednost
+      }
+    }
+    return { det: null, variant: null, stats };
+  }
+
+  /* Sada descriptorů: šifrovaná stejným klíčem jako primární otisk. */
+  const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+  const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  function keyMaterial() {
+    const c = BL.credentials.pin || BL.credentials.password;
+    return c ? c.verifier : null;
+  }
+  async function deriveKey(material, salt) {
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(material), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey(
+      { name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 120000 },
+      base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+  async function storeFaceSet(samples) {
+    const plain = samples.map(s => Array.from(s, v => Math.round(v * 10000) / 10000));
+    const material = keyMaterial();
+    if (material && crypto.subtle) {
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const key = await deriveKey(material, salt);
+      const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key,
+        new TextEncoder().encode(JSON.stringify(plain)));
+      BL.faceSet = { enc: { salt: b64(salt), iv: b64(iv), data: b64(data) }, count: plain.length };
+    } else {
+      BL.faceSet = { plain, count: plain.length };
+    }
+    saveBL();
+  }
+  async function loadFaceSet() {
+    const set = [];
+    try {
+      if (BL.faceSet && BL.faceSet.plain) {
+        BL.faceSet.plain.forEach(p => { if (validDescriptor(p)) set.push(Float32Array.from(p)); });
+      } else if (BL.faceSet && BL.faceSet.enc && keyMaterial() && crypto.subtle) {
+        const key = await deriveKey(keyMaterial(), unb64(BL.faceSet.enc.salt));
+        const buf = await crypto.subtle.decrypt(
+          { name: 'AES-GCM', iv: unb64(BL.faceSet.enc.iv) }, key, unb64(BL.faceSet.enc.data));
+        JSON.parse(new TextDecoder().decode(buf)).forEach(p => {
+          if (validDescriptor(p)) set.push(Float32Array.from(p));
+        });
+      }
+    } catch (e) { /* po změně PINu/hesla může být sada nečitelná – primární otisk zůstává */ }
+    try {
+      const primary = BL.face ? await L._loadDescriptor() : null;
+      if (primary && validDescriptor(primary)) set.push(Float32Array.from(primary));
+    } catch (e) {}
+    return set;
+  }
+
+  async function scanFace(videoEl, statusEl, mode, storedSet) {
+    const T = timeouts();
+    let fa;
+    try {
+      statusEl.textContent = 'Načítám modely rozpoznávání obličeje…';
+      fa = await loadFaceApi();
+    } catch (e) {
+      statusEl.textContent = navigator.onLine === false
+        ? 'Jsi offline – modely rozpoznávání obličeje se nemohou stáhnout, takže Hello obličej teď ověřit nejde. Nic se neuložilo. Připoj se k internetu, nebo použij PIN/heslo.'
+        : 'Modely rozpoznávání se nepodařilo stáhnout, takže Hello obličej teď ověřit nejde. Nic se neuložilo. Zkontroluj internet, nebo použij PIN/heslo.';
+      return { ok: false, reason: 'models' };
+    }
+    if (!(await openCamera(videoEl, statusEl))) return { ok: false, reason: 'camera' };
+    const samples = [];
+    let streak = 0, foreign = 0;
+    const start = Date.now();
+    let lastFaceAt = start;
+    statusEl.textContent = 'Hledám obličej… dívej se do kamery.';
+    try {
+      while (Date.now() - start < T.totalMs) {
+        const { det, stats } = await detectWithVariants(fa, videoEl);
+        const desc = det && validDescriptor(det.descriptor) ? det.descriptor : null;
+        const box = det && det.detection && det.detection.box;
+        const boxRatio = box && videoEl.videoWidth ? box.width / videoEl.videoWidth : null;
+        const advice = brightnessAdvice(stats.mean, stats.clippedPct, boxRatio);
+        if (desc) {
+          lastFaceAt = Date.now();
+          drawBox(videoEl, box);
+          if (mode === 'enroll') {
+            if (samples.length && distance(desc, samples[0]) >= MATCH_THRESHOLD) {
+              samples.length = 0;
+            }
+            samples.push(Float32Array.from(desc));
+            statusEl.textContent = 'Obličej nalezen… skenuji (' + samples.length + '/' + ENROLL_SAMPLES + ')' +
+              (advice ? ' ' + advice : '');
+            if (samples.length >= ENROLL_SAMPLES) {
+              statusEl.textContent = 'Rozpoznávám… hotovo.';
+              return { ok: true, samples };
+            }
+          } else {
+            const m = matchDistance(desc, storedSet);
+            if (m.match) {
+              streak++; foreign = 0;
+              statusEl.textContent = 'Rozpoznávám… shoda (' + streak + '/2)';
+              if (streak >= 2) return { ok: true, descriptor: desc };
+            } else {
+              streak = 0; foreign++;
+              statusEl.textContent = 'Obličej nebyl rozpoznán.' + (advice ? ' ' + advice : '');
+              if (foreign >= 4) return { ok: false, reason: 'foreign' };
+            }
+          }
+        } else {
+          drawBox(videoEl, null);
+          statusEl.textContent = advice
+            ? 'Hledám obličej… ' + advice
+            : 'Hledám obličej… dívej se do kamery.';
+          if (Date.now() - lastFaceAt > T.noFaceMs) return { ok: false, reason: 'noface', advice };
+        }
+        await new Promise(r => setTimeout(r, T.interval));
+      }
+      return { ok: false, reason: samples.length || streak ? 'timeout' : 'noface' };
+    } finally {
+      stopCamera();
+      drawBox(videoEl, null);
+    }
+  }
+
+  async function enrollFace() {
+    const v = $('bl-face-video'), s = $('bl-face-status');
+    if (!v || !s) return false;
+    const res = await scanFace(v, s, 'enroll', null);
+    if (!res.ok) {
+      if (res.reason === 'noface' || res.reason === 'timeout') {
+        s.textContent = 'Obličej nebyl nalezen. ' + (res.advice || 'Namiř kameru na obličej.') + ' Nic se neuložilo.';
+      }
+      return false;
+    }
+    const avg = new Float32Array(128);
+    res.samples.forEach(sm => { for (let i = 0; i < 128; i++) avg[i] += sm[i] / res.samples.length; });
+    await L._storeDescriptor(avg);          // primární otisk (kompatibilita)
+    await storeFaceSet(res.samples.concat([avg])); // sada vzorků pro různá světla
+    BL.faceNeedsReregister = false;
+    saveBL();
+    s.textContent = 'Hotovo. Otisk obličeje je uložený' +
+      (BL.face && BL.face.protected ? ' a zašifrovaný.' : ' (bez PINu/hesla není chráněný).') +
+      ' Sken si pamatuje víc vzorků, takže by měl fungovat i při horším nebo silnějším světle.';
+    toast155('Windows Hello obličej nastaven.');
+    refreshSettingsPreserving();
+    return true;
+  }
+
+  async function faceLogin() {
+    const v = $('bl-lock-video'), s = $('bl-lock-status');
+    if (!v || !s) return false;
+    if (BL.requireCredential) {
+      s.textContent = 'Nejdřív zadej PIN nebo heslo.';
+      L.useMethod(BL.credentials.pin ? 'pin' : 'password');
+      return false;
+    }
+    const set = await loadFaceSet();
+    if (!set.length) {
+      if (BL.face) { BL.face = null; BL.faceNeedsReregister = true; saveBL(); }
+      s.textContent = 'Obličej je potřeba znovu zaregistrovat v Nastavení. Použij jiný způsob přihlášení.';
+      return false;
+    }
+    v.style.display = 'block';
+    const res = await scanFace(v, s, 'login', set);
+    v.style.display = 'none';
+    if (res.ok) {
+      BL.failCount = 0; BL.requireCredential = false; saveBL();
+      s.textContent = 'Shoda – vítej zpět!';
+      setTimeout(() => { try { doLoginSuccess(); } catch (e) {} }, 350);
+      return true;
+    }
+    if (res.reason === 'models' || res.reason === 'camera') return false;
+    BL.failCount = (BL.failCount || 0) + 1;
+    if (BL.failCount >= 3) BL.requireCredential = true;
+    saveBL();
+    s.textContent = BL.requireCredential
+      ? 'Obličej nebyl rozpoznán. Zadej PIN nebo heslo.'
+      : 'Obličej nebyl rozpoznán. Zkus to znovu, nebo použij jiný způsob přihlášení.';
+    if (BL.requireCredential) setTimeout(() => L.useMethod(BL.credentials.pin ? 'pin' : 'password'), 900);
+    return false;
+  }
+
+  /* Po změně PINu/hesla přešifruj i sadu vzorků. */
+  ['savePin', 'savePassword', 'removePin', 'removePassword'].forEach(name => {
+    const orig = L[name];
+    if (typeof orig !== 'function') return;
+    L[name] = async function () {
+      const set = await loadFaceSet();
+      const r = await orig.apply(L, arguments);
+      if (set.length) { try { await storeFaceSet(set); } catch (e) {} }
+      return r;
+    };
+  });
+
+  /* ================= OTISK: WebAuthn platform authenticator =========== */
+  const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf)))
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const unb64url = s => {
+    s = String(s).replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    return Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  };
+  let waAvailableCache = null;
+  async function webauthnAvailable() {
+    if (waAvailableCache !== null) return waAvailableCache;
+    let ok = false;
+    try {
+      ok = !!(window.PublicKeyCredential && navigator.credentials &&
+        navigator.credentials.create && navigator.credentials.get &&
+        window.isSecureContext &&
+        PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable &&
+        await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable());
+    } catch (e) { ok = false; }
+    waAvailableCache = ok;
+    return ok;
+  }
+  function webauthnUnavailableText() {
+    if (location.protocol === 'file:') {
+      return 'Otisk prstu tady ověřit nejde: stažený soubor otevřený z disku (file://) prohlížeč k ověření zařízení nepustí. Na webu simulátoru (https) může otisk fungovat přes pravé ověření tvého zařízení. Tady použij obličej, PIN nebo heslo.';
+    }
+    return 'Otisk prstu na tomto zařízení/v tomto prohlížeči ověřit nejde (chybí podporované ověření zařízení přes WebAuthn). Použij obličej, PIN nebo heslo.';
+  }
+  async function enrollFinger(statusEl) {
+    const s = statusEl || $('bl-finger-status');
+    if (!(await webauthnAvailable())) {
+      if (s) s.textContent = webauthnUnavailableText();
+      return false;
+    }
+    try {
+      if (s) s.textContent = 'Potvrď ověření na svém zařízení (otisk, obličej nebo PIN zařízení)…';
+      const userName = (window.sysState && sysState.user && sysState.user.name) || 'Tondo';
+      const cred = await navigator.credentials.create({
+        publicKey: {
+          challenge: crypto.getRandomValues(new Uint8Array(32)),
+          rp: { name: 'Windows 11 simulátor' },
+          user: {
+            id: crypto.getRandomValues(new Uint8Array(16)),
+            name: userName, displayName: userName
+          },
+          pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+          authenticatorSelection: {
+            authenticatorAttachment: 'platform',
+            userVerification: 'required',
+            residentKey: 'preferred'
+          },
+          attestation: 'none',
+          timeout: 60000
+        }
+      });
+      if (!cred || !cred.rawId) throw new Error('no-credential');
+      let publicKey = null, alg = null;
+      try {
+        if (cred.response && cred.response.getPublicKey) {
+          const pk = cred.response.getPublicKey();
+          if (pk) publicKey = b64url(pk);
+          alg = cred.response.getPublicKeyAlgorithm ? cred.response.getPublicKeyAlgorithm() : null;
+        }
+      } catch (e) {}
+      BL.finger = { webauthn: true, credId: b64url(cred.rawId), publicKey, alg, at: new Date().toLocaleString('cs-CZ') };
+      BL.fingerNeedsReregister = false;
+      saveBL();
+      try {
+        const bk = window.__batchK && window.__batchK.state();
+        if (bk) { bk.hello.finger = true; window.__batchK.saveBK(); }
+      } catch (e) {}
+      if (s) s.textContent = 'Otisk je nastavený přes ověření tvého zařízení.';
+      toast155('Windows Hello otisk nastaven.');
+      refreshSettingsPreserving();
+      return true;
+    } catch (e) {
+      if (s) s.textContent = 'Ověření zařízení se nepodařilo nebo bylo zrušeno. Otisk se neuložil.';
+      return false;
+    }
+  }
+  async function verifyAssertion(assertion, challenge) {
+    const resp = assertion.response;
+    const clientData = JSON.parse(new TextDecoder().decode(resp.clientDataJSON));
+    if (clientData.type !== 'webauthn.get') return false;
+    if (clientData.challenge !== b64url(challenge)) return false;
+    const authData = new Uint8Array(resp.authenticatorData);
+    if (authData.length < 37) return false;
+    const flags = authData[32];
+    if (!(flags & 0x01)) return false; // user present
+    if (!(flags & 0x04)) return false; // user verified (otisk/obličej/PIN zařízení)
+    if (!BL.finger || !BL.finger.publicKey) return false;
+    const clientHash = await crypto.subtle.digest('SHA-256', resp.clientDataJSON);
+    const signed = new Uint8Array(authData.length + 32);
+    signed.set(authData, 0);
+    signed.set(new Uint8Array(clientHash), authData.length);
+    const alg = BL.finger.alg;
+    let key, verifyAlg;
+    if (alg === -257) {
+      key = await crypto.subtle.importKey('spki', unb64url(BL.finger.publicKey),
+        { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+      verifyAlg = { name: 'RSASSA-PKCS1-v1_5' };
+    } else {
+      key = await crypto.subtle.importKey('spki', unb64url(BL.finger.publicKey),
+        { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+      verifyAlg = { name: 'ECDSA', hash: 'SHA-256' };
+    }
+    // WebAuthn ECDSA podpis je DER; WebCrypto chce raw r||s.
+    let sig = new Uint8Array(resp.signature);
+    if (alg !== -257 && sig[0] === 0x30) {
+      const readInt = (buf, off) => {
+        let len = buf[off + 1];
+        let val = buf.slice(off + 2, off + 2 + len);
+        while (val.length > 32) val = val.slice(1);
+        const out = new Uint8Array(32);
+        out.set(val, 32 - val.length);
+        return { out, next: off + 2 + len };
+      };
+      const r = readInt(sig, 2);
+      const s2 = readInt(sig, r.next);
+      sig = new Uint8Array(64);
+      sig.set(r.out, 0); sig.set(s2.out, 32);
+    }
+    return crypto.subtle.verify(verifyAlg, key, sig, signed);
+  }
+  async function fingerLogin() {
+    const s = $('bl-lock-status');
+    if (BL.requireCredential) { L.useMethod(BL.credentials.pin ? 'pin' : 'password'); return false; }
+    if (!BL.finger || !BL.finger.webauthn || !BL.finger.credId) {
+      if (s) s.textContent = 'Otisk není nastavený. Použij jiný způsob přihlášení.';
+      return false;
+    }
+    if (!(await webauthnAvailable())) {
+      if (s) s.textContent = webauthnUnavailableText();
+      return false;
+    }
+    try {
+      if (s) s.textContent = 'Potvrď ověření na svém zařízení (otisk, obličej nebo PIN zařízení)…';
+      const challenge = crypto.getRandomValues(new Uint8Array(32));
+      const assertion = await navigator.credentials.get({
+        publicKey: {
+          challenge,
+          allowCredentials: [{ type: 'public-key', id: unb64url(BL.finger.credId), transports: ['internal'] }],
+          userVerification: 'required',
+          timeout: 60000
+        }
+      });
+      if (!assertion || !(await verifyAssertion(assertion, challenge))) {
+        throw new Error('verify-failed');
+      }
+      BL.failCount = 0; BL.requireCredential = false; saveBL();
+      if (s) s.textContent = 'Vítej zpět!';
+      setTimeout(() => { try { doLoginSuccess(); } catch (e) {} }, 350);
+      return true;
+    } catch (e) {
+      BL.failCount = (BL.failCount || 0) + 1;
+      if (BL.failCount >= 3) BL.requireCredential = true;
+      saveBL();
+      if (s) s.textContent = BL.requireCredential
+        ? 'Ověření otiskem se nepodařilo. Zadej PIN nebo heslo.'
+        : 'Ověření otiskem se nepodařilo nebo bylo zrušeno. Zkus to znovu, nebo použij jiný způsob.';
+      if (BL.requireCredential) setTimeout(() => L.useMethod(BL.credentials.pin ? 'pin' : 'password'), 900);
+      return false;
+    }
+  }
+  function removeFinger() {
+    BL.finger = false;
+    if (BL.defaultMethod === 'finger') BL.defaultMethod = null;
+    saveBL();
+    try {
+      const bk = window.__batchK && window.__batchK.state();
+      if (bk) { bk.hello.finger = false; window.__batchK.saveBK(); }
+    } catch (e) {}
+    toast155('Otisk odstraněn.');
+    refreshSettingsPreserving();
+    return true;
+  }
+
+  L.enrollFace = enrollFace;
+  L.faceLogin = faceLogin;
+  L.enrollFinger = enrollFinger;
+  L.fingerLogin = fingerLogin;
+  L.removeFinger = removeFinger;
+  if (window.__batchK) {
+    window.__batchK.helloEnroll = () => enrollFace();
+    window.__batchK.helloLogin = () => { L.useMethod('face'); return faceLogin(); };
+  }
+  if (window.__batchM) {
+    window.__batchM.enrollFace = enrollFace;
+    window.__batchM.faceLogin = faceLogin;
+    window.__batchM.threshold = MATCH_THRESHOLD;
+  }
+
+  /* ================= NASTAVENÍ: vzhled, duplicity, scroll ============== */
+  const style = document.createElement('style');
+  style.id = 'v155-settings-style';
+  style.textContent = [
+    '[id^="set_body_"]{font-family:"Segoe UI Variable","Segoe UI",system-ui,sans-serif;padding:28px 32px !important}',
+    '[id^="set_body_"] h2{font-size:22px !important;font-weight:600 !important;margin:0 0 18px !important;letter-spacing:-.01em}',
+    '[id^="set_body_"] h3{font-size:14px !important;font-weight:600 !important}',
+    '[id^="set_body_"] .win-card,[id^="set_body_"] .bk-card{border:1px solid rgba(128,128,128,.28) !important;border-radius:10px !important;padding:16px 18px !important;margin-bottom:12px;box-shadow:none !important}',
+    '[id^="set_body_"] .bk-card-t{font-size:14px;font-weight:600;margin-bottom:8px}',
+    '[id^="set_body_"] .bk-small{font-size:12px;opacity:.75;line-height:1.5}',
+    '[id^="set_body_"] .bk-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0}',
+    '[id^="set_body_"] .bk-btn{padding:6px 14px;border-radius:6px;border:1px solid rgba(128,128,128,.45);background:rgba(128,128,128,.12);color:inherit;cursor:pointer;font-size:12.5px}',
+    '[id^="set_body_"] .bk-btn:hover{background:rgba(0,120,212,.22)}',
+    '[id^="set_body_"] .bk-btn.primary{background:#0067c0;border-color:#0067c0;color:#fff}',
+    '[id^="set_body_"] .bk-btn:disabled{opacity:.45;cursor:default}',
+    '[id^="set_body_"] .bk-badge{font-size:11px;padding:2px 9px;border-radius:999px;background:rgba(0,120,212,.16)}',
+    '[id^="set_body_"] .bk-input{padding:7px 10px;border-radius:6px;border:1px solid rgba(128,128,128,.45);background:rgba(128,128,128,.08);color:inherit;font-size:13px}',
+    '[id^="set_nav_"]{border-radius:6px !important;font-size:13px !important;padding:9px 12px !important}',
+    '#bl-settings{max-width:42rem}',
+    '#bk-settings-panel{display:grid;gap:0 !important;margin-top:0 !important}',
+    '.v155-finger-note{font-size:12px;opacity:.8;line-height:1.5;margin:6px 0}'
+  ].join('\n');
+  document.head.appendChild(style);
+
+  const tabByWin = {};
+  const BK_CARD_TAB = [
+    [/^Windows Hello/, null],
+    [/^BitLocker/, 'security'],
+    [/^Firewall/, 'security'],
+    [/^Čas a jazyk/, 'time'],
+    [/^Tabletový režim/, 'system'],
+    [/^Promítání/, 'system'],
+    [/^Windows Update – volitelné/, 'update'],
+    [/^Usnadnění přístupu/, 'accessibility']
+  ];
+  function cardTitle(card) {
+    const t = card.querySelector('.bk-card-t, h3, .text-xs.font-bold, b');
+    return t ? t.textContent.trim() : '';
+  }
+  function fillFingerSlot(body) {
+    const slot = body.querySelector('#bl-finger-slot');
+    if (!slot || slot.dataset.v155Filled) return;
+    slot.dataset.v155Filled = '1';
+    const enrolled = !!(BL.finger && BL.finger.webauthn);
+    slot.innerHTML =
+      '<p class="v155-finger-note">Otisk ověřuje tvoje zařízení přes WebAuthn (pravé Windows Hello / otisk na mobilu). ' +
+      'Simulátor si uloží jen veřejný klíč, otisk nikdy neopustí zařízení. Podržení tlačítka myši otisk není, proto tu není.</p>' +
+      (BL.fingerNeedsReregister && !enrolled
+        ? '<p class="v155-finger-note"><b>Starý „otisk“ podržením myši byl zrušený</b>, protože ho zvládl kdokoliv. Nastav si pravý otisk přes ověření zařízení.</p>' : '') +
+      '<div class="bk-row"><button class="bk-btn primary" data-v155-finger-enroll disabled>' +
+      (enrolled ? 'Aktualizovat otisk' : 'Přidat otisk') + '</button>' +
+      (enrolled ? '<button class="bk-btn" data-v155-finger-remove>Odstranit otisk</button>' : '') +
+      '<span id="bl-finger-status" class="bk-small"></span></div>';
+    const btn = slot.querySelector('[data-v155-finger-enroll]');
+    const st = slot.querySelector('#bl-finger-status');
+    btn.onclick = () => enrollFinger(st);
+    const rm = slot.querySelector('[data-v155-finger-remove]');
+    if (rm) rm.onclick = () => removeFinger();
+    webauthnAvailable().then(ok => {
+      if (ok) { btn.disabled = false; }
+      else if (st) st.textContent = webauthnUnavailableText();
+    });
+  }
+  function dedupeSettings(winId, tab) {
+    const body = $('set_body_' + winId);
+    if (!body) return;
+    tab = tab || tabByWin[winId];
+    const scroll = body.scrollTop;
+    /* Duplicitní Možnosti přihlášení (základní sekce) – platí ta s Hello. */
+    body.querySelectorAll('[id^="signin_section_"]').forEach(el => el.remove());
+    /* Možnosti přihlášení jen v Účtech, a jen jednou. */
+    if (tab === 'accounts' && !body.querySelector('#bl-settings') && L._injectSettings) {
+      try { L._injectSettings(); } catch (e) {}
+    }
+    const blCards = body.querySelectorAll('#bl-settings');
+    blCards.forEach((el, i) => { if (tab !== 'accounts' || i > 0) el.remove(); });
+    /* Panel dávky K: každá karta jen ve své sekci, Hello karty pryč. */
+    const panel = body.querySelector('#bk-settings-panel');
+    if (panel) {
+      [...panel.children].forEach(card => {
+        const title = cardTitle(card);
+        const rule = BK_CARD_TAB.find(([re]) => re.test(title));
+        if (!rule || rule[1] !== tab) card.remove();
+      });
+      panel.style.display = panel.children.length ? '' : 'none';
+    }
+    /* Falešná Hello tlačítka z dávky F pryč. */
+    body.querySelectorAll('button').forEach(btn => {
+      const t = btn.textContent.trim();
+      if (/Windows Hello.*\(simulace\)/.test(t)) {
+        const row = btn.closest('.py-1\\.5, div');
+        (row || btn).remove();
+      }
+    });
+    /* Jednotlivé duplicitní ovládací prvky. */
+    const seenLabels = new Set();
+    body.querySelectorAll('label, .py-1\\.5').forEach(el => {
+      const t = el.textContent.trim().replace(/\s+/g, ' ');
+      const dupes = ['Mono zvuk', 'Klávesnice na obrazovce'];
+      for (const name of dupes) {
+        if (t.startsWith(name)) {
+          if (seenLabels.has(name)) el.remove();
+          else seenLabels.add(name);
+        }
+      }
+    });
+    if (tab === 'personalization') {
+      body.querySelectorAll('button').forEach(btn => {
+        if (btn.textContent.trim() === 'Zobrazovat sekundy v hodinách') {
+          const row = btn.closest('.py-1\\.5, div'); (row || btn).remove();
+        }
+      });
+    }
+    if (tab === 'gaming') {
+      body.querySelectorAll('button').forEach(btn => {
+        if (btn.textContent.trim() === 'Režim hry zapnout/vypnout') {
+          const row = btn.closest('.py-1\\.5, div'); (row || btn).remove();
+        }
+      });
+    }
+    if (tab === 'accounts') {
+      /* „Vaše informace“ duplikuje jméno/avatar nahoře v Účtech. */
+      body.querySelectorAll('[data-bf-extra] > div').forEach(group => {
+        const title = group.querySelector('.text-xs.font-bold');
+        if (title && title.textContent.trim() === 'Vaše informace') group.remove();
+      });
+    }
+    /* Obecně: stejný nadpis karty dvakrát = druhou pryč. */
+    const seenTitles = new Set();
+    body.querySelectorAll('.bk-card, [data-bf-extra] > div').forEach(card => {
+      const title = cardTitle(card);
+      if (!title) return;
+      if (seenTitles.has(title)) card.remove();
+      else seenTitles.add(title);
+    });
+    fillFingerSlot(body);
+    if (body.scrollTop !== scroll) body.scrollTop = scroll;
+  }
+  function refreshSettingsPreserving() {
+    try {
+      openWindows.filter(w => w.appId === 'settings').forEach(w => {
+        const body = $('set_body_' + w.winId);
+        const scroll = body ? body.scrollTop : 0;
+        const tab = tabByWin[w.winId] || (w.params && w.params.tab);
+        renderWindowContent(w);
+        const b2 = $('set_body_' + w.winId);
+        if (b2) { dedupeSettings(w.winId, tab); b2.scrollTop = scroll; }
+      });
+    } catch (e) {}
+  }
+
+  /* Scroll + sekce: obal renderSettingsTab i renderWindowContent. */
+  try {
+    const origTab = renderSettingsTab;
+    renderSettingsTab = function (winId, tab, focusApp) {
+      const body = $('set_body_' + winId);
+      const sameTab = tabByWin[winId] === tab;
+      const scroll = body && sameTab ? body.scrollTop : 0;
+      const r = origTab(winId, tab, focusApp);
+      tabByWin[winId] = tab;
+      dedupeSettings(winId, tab);
+      const b2 = $('set_body_' + winId);
+      if (b2 && sameTab) b2.scrollTop = scroll;
+      return r;
+    };
+  } catch (e) {}
+  try {
+    const origContent = renderWindowContent;
+    renderWindowContent = function (winObj) {
+      let scroll = 0, tab = null;
+      if (winObj.appId === 'settings') {
+        const body = $('set_body_' + winObj.winId);
+        if (body) scroll = body.scrollTop;
+        tab = tabByWin[winObj.winId] || (winObj.params && winObj.params.tab);
+        if (tab && winObj.params) winObj.params.tab = tab;
+      }
+      const r = origContent(winObj);
+      if (winObj.appId === 'settings') {
+        dedupeSettings(winObj.winId, tab);
+        const b2 = $('set_body_' + winObj.winId);
+        if (b2 && scroll) b2.scrollTop = scroll;
+      }
+      return r;
+    };
+  } catch (e) {}
+
+  /* Staré moduly panely dál injektují intervalem – průběžně deduplikuj
+     a odstraňuj duplicitní Hello tlačítko na zamykací obrazovce. */
+  let dedupeQueued = false;
+  function queueDedupe() {
+    if (dedupeQueued) return;
+    dedupeQueued = true;
+    setTimeout(() => {
+      dedupeQueued = false;
+      try {
+        document.querySelectorAll('[data-bk-hello]').forEach(el => el.remove());
+        openWindows.filter(w => w.appId === 'settings').forEach(w => {
+          dedupeSettings(w.winId, tabByWin[w.winId] || (w.params && w.params.tab));
+        });
+      } catch (e) {}
+    }, 60);
+  }
+  try {
+    new MutationObserver(queueDedupe).observe(document.body, { childList: true, subtree: true });
+  } catch (e) {}
+  setInterval(queueDedupe, 700);
+
+  window.__v155hello = {
+    threshold: MATCH_THRESHOLD,
+    variants: VARIANTS,
+    variantOrder, brightnessAdvice, matchDistance, validDescriptor,
+    enrollFace, faceLogin, enrollFinger, fingerLogin, removeFinger,
+    webauthnAvailable, webauthnUnavailableText, verifyAssertion,
+    dedupeSettings, refreshSettingsPreserving,
+    _storeFaceSet: storeFaceSet, _loadFaceSet: loadFaceSet,
+    state: () => BL
   };
 })();
 
