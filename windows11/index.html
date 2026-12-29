@@ -7,7 +7,7 @@
 
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Windows 11 Pro (25H2) – v15.3</title>
+  <title>Windows 11 Pro (25H2) – v15.4</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -36896,6 +36896,750 @@ const F={taskmgr:'Hledání procesu|Řazení procesů podle CPU/paměti/názvu|O
   };
 })();
 
+
+</script>
+<script>
+/* ===== modul 96-vs-workspace.js ===== */
+/* =====================================================================
+   v15.4 – Visual Studio / VS Code: jeden skutečný pracovní prostor.
+   Antonínova zpětná vazba: soubory tam byly „jen jakoby“ – nejdřív si
+   musí soubor (HTML nebo cokoliv) vytvořit, nebo importovat ze
+   simulátorových souborů, a pak ho může uložit/exportovat (.exe).
+
+   Co modul dělá:
+   - Sjednotí dva staré editory (renderVisualStudioApp s výchozím
+     projekt.py a batchF renderVSF s falešnými seed soubory) do jednoho
+     pracovního prostoru. Žádné předpřipravené soubory.
+   - Migrace starého profilu: nezměněné seed soubory (main.js,
+     index.html, app.py, README.md z batchF a main.js z v15 sekce)
+     zmizí, vlastní/upravené soubory uživatele se zachovají
+     v pracovním prostoru.
+   - Vytvořit soubor: vlastní název + typ/přípona, minimální šablona.
+   - Importovat/otevřít jen přes simulátorový Průzkumník picker
+     (openLocalFilePicker), nikdy skutečný správce souborů PC.
+   - Uložit zpět do simulátorových souborů (složka původu, jinak
+     Dokumenty), opakované uložení aktualizuje tentýž záznam.
+   - Exportovat .exe: aplikace na ploše + .exe balíček v Ploše,
+     ikona URL nebo ze simulátorových souborů, výchozí ikona
+     Visual Studia (žádné emoji).
+   - Spustit: HTML náhled, JS konzole, Python simulace výpisu.
+   Stav: vlastní klíč lsGet('v154vs'). Nic jiného se nemění.
+   ===================================================================== */
+(function () {
+  'use strict';
+  if (window.__v154vs) return;
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const VS_ICON = 'https://img.icons8.com/fluent/96/visual-studio.png';
+
+  /* ---------- stav pracovního prostoru ---------- */
+  const DEF = { files: [], current: null, extensions: ['Prettier', 'ESLint'], commits: [], snapshot: {}, migrated: false };
+  let S = DEF;
+  try {
+    const saved = (typeof lsGet === 'function') ? lsGet('v154vs', null) : null;
+    if (saved && typeof saved === 'object') S = Object.assign({}, DEF, saved);
+  } catch (e) {}
+  if (!Array.isArray(S.files)) S.files = [];
+  if (!Array.isArray(S.extensions)) S.extensions = DEF.extensions.slice();
+  if (!Array.isArray(S.commits)) S.commits = [];
+  if (!S.snapshot || typeof S.snapshot !== 'object') S.snapshot = {};
+  function save() { try { lsSet('v154vs', S); } catch (e) {} }
+  const ui = {}; const uiFor = id => (ui[id] = ui[id] || { panel: 'output', output: '', showNew: false, showExport: false, preview: false, confirmDelete: null, paramDone: false });
+  const cur = () => S.files.find(f => f.name === S.current) || null;
+  const extOf = name => { const m = /\.([^.]+)$/.exec(String(name || '')); return m ? m[1].toLowerCase() : ''; };
+  const baseOf = name => String(name || '').replace(/\.[^.]+$/, '');
+
+  /* ---------- migrace: falešné seed soubory pryč, vlastní zachovat ---------- */
+  const SEEDS_BF = {
+    'main.js': "// Vítejte ve Visual Studiu\nconst jmeno = 'Windows 11';\nconsole.log('Ahoj z ' + jmeno + '!');\nfor (let i = 1; i <= 3; i++) console.log('Krok', i);\n",
+    'index.html': '<!DOCTYPE html>\n<html lang="cs">\n<head><title>Moje stránka</title></head>\n<body><h1>Ahoj světe</h1></body>\n</html>\n',
+    'app.py': "print('Ahoj z Pythonu')\nfor i in range(3):\n    print(i)\n",
+    'README.md': '# Můj projekt\n\nPopis projektu.\n'
+  };
+  const SEED_V15_MAIN = 'console.log("Ahoj ze sandboxu");\nconsole.log(2 + 3 * 4);';
+  const migration = { removedSeeds: [], keptFiles: [] };
+
+  function addKeptFile(name, content) {
+    if (!name || typeof content !== 'string') return;
+    const ex = S.files.find(f => f.name === name);
+    if (ex) {
+      if (ex.content === content) return;
+      let n = baseOf(name) + ' (2).' + extOf(name), i = 2;
+      while (S.files.some(f => f.name === n)) n = baseOf(name) + ' (' + (++i) + ').' + extOf(name);
+      name = n;
+    }
+    S.files.push({ name, content, folder: null, simId: null, dirty: true });
+    migration.keptFiles.push(name);
+  }
+
+  function migrate() {
+    /* batchF editor (BF.vs.files) */
+    try {
+      const BF = window.__batchF && window.__batchF.state && window.__batchF.state();
+      if (BF && BF.vs) {
+        const files = BF.vs.files || {};
+        Object.keys(files).forEach(name => {
+          const content = files[name];
+          const unchangedSeed = SEEDS_BF[name] === content ||
+            (/^novy-soubor(-\d+)?\.js$/.test(name) && content === '// Nový soubor\n');
+          if (unchangedSeed) migration.removedSeeds.push(name);
+          else addKeptFile(name, content);
+        });
+        if (Array.isArray(BF.vs.extensions) && BF.vs.extensions.length && !S.migrated) S.extensions = BF.vs.extensions.slice();
+        BF.vs.files = {}; BF.vs.open = null; /* {} je pravdivé, seedVS už nic nevytvoří */
+        if (window.__batchF.saveBF) window.__batchF.saveBF();
+      }
+    } catch (e) { console.warn('v15.4 migrace batchF', e); }
+    /* v15 sekce Visual Studia (druhý editor dole v aplikaci) */
+    try {
+      if (window.__v15 && window.__v15.state) {
+        const vs = window.__v15.state('visualstudio', {});
+        if (Array.isArray(vs.files)) {
+          vs.files.forEach(f => {
+            if (!f || !f.name) return;
+            if (f.name === 'main.js' && f.content === SEED_V15_MAIN) migration.removedSeeds.push('main.js (sekce)');
+            else addKeptFile(f.name, String(f.content == null ? '' : f.content));
+          });
+          vs.files = []; vs.current = null;
+        }
+        if (!S.migrated && Array.isArray(vs.commits) && vs.commits.length && !S.commits.length) {
+          S.commits = vs.commits; S.snapshot = vs.snapshot || {};
+        }
+        if (window.__v15.save) window.__v15.save();
+      }
+    } catch (e) { console.warn('v15.4 migrace v15 sekce', e); }
+    if (!cur()) S.current = S.files.length ? S.files[0].name : null;
+    S.migrated = true;
+    save();
+    reconcileWithSimFiles();
+  }
+
+  /* Soubory převzaté ze starých editorů mohly být dřív uložené do
+     Dokumentů – spáruj je se záznamem, ať další uložení nevytváří
+     duplicity a stav „uloženo“ sedí. */
+  async function reconcileWithSimFiles() {
+    try {
+      if (typeof dbGetAllFiles !== 'function') return;
+      const all = await dbGetAllFiles();
+      let changed = false;
+      S.files.forEach(f => {
+        if (f.simId) return;
+        const rec = all.find(r => !r.isFolder && r.name === f.name && typeof r.content === 'string');
+        if (rec) {
+          f.simId = rec.id; f.folder = rec.folder || 'Dokumenty';
+          if (rec.content === f.content) f.dirty = false;
+          changed = true;
+        }
+      });
+      if (changed) { save(); rerenderVsWindows(); }
+    } catch (e) {}
+  }
+
+  /* ---------- typy souborů ---------- */
+  const TEXT_EXTS = ['html', 'htm', 'js', 'mjs', 'ts', 'css', 'py', 'txt', 'md', 'json', 'xml', 'csv', 'log', 'ini', 'reg', 'cs', 'cpp', 'c', 'h', 'java', 'php', 'rb', 'go', 'rs', 'sh', 'bat', 'ps1', 'yml', 'yaml', 'toml', 'svg'];
+  const MIME = { html: 'text/html', htm: 'text/html', js: 'text/javascript', mjs: 'text/javascript', ts: 'text/typescript', css: 'text/css', py: 'text/x-python', txt: 'text/plain', md: 'text/markdown', json: 'application/json', xml: 'text/xml', csv: 'text/csv', svg: 'image/svg+xml' };
+  function isTextFile(file) {
+    const ext = extOf(file && file.name);
+    if (TEXT_EXTS.includes(ext)) return true;
+    const mime = String((file && file.mime) || '');
+    return mime.startsWith('text/') || mime === 'application/json' || mime === 'application/javascript' || mime === 'application/xml';
+  }
+  async function fileText(file) {
+    if (typeof file.content === 'string') {
+      const m = /^data:([^;,]+)?(;base64)?,([\s\S]*)$/.exec(file.content);
+      if (m && (String(m[1] || '').startsWith('text/') || /json|xml|javascript/.test(m[1] || ''))) {
+        try { return m[2] ? decodeURIComponent(escape(atob(m[3]))) : decodeURIComponent(m[3]); } catch (e) { return file.content; }
+      }
+      return file.content;
+    }
+    if (file.blob && typeof file.blob.text === 'function') return await file.blob.text();
+    if (file.dataUrl && typeof file.dataUrl === 'string') return fileText({ content: file.dataUrl, mime: file.mime });
+    return null;
+  }
+  function templateFor(name) {
+    const ext = extOf(name), base = baseOf(name);
+    switch (ext) {
+      case 'html': case 'htm':
+        return '<!DOCTYPE html>\n<html lang="cs">\n<head>\n<meta charset="utf-8">\n<title>' + base + '</title>\n</head>\n<body>\n<h1>' + base + '</h1>\n<p>Sem napiš svůj obsah.</p>\n</body>\n</html>\n';
+      case 'js': case 'mjs': return '// ' + name + '\nconsole.log("Ahoj z ' + name + '");\n';
+      case 'py': return 'print("Ahoj z ' + name + '")\n';
+      case 'css': return '/* ' + name + ' */\nbody {\n  font-family: "Segoe UI", sans-serif;\n}\n';
+      case 'md': return '# ' + base + '\n\n';
+      case 'json': return '{\n}\n';
+      case 'xml': return '<?xml version="1.0" encoding="UTF-8"?>\n<root>\n</root>\n';
+      default: return '';
+    }
+  }
+
+  /* ---------- akce pracovního prostoru ---------- */
+  function createFile(nameInput, typeExt) {
+    let name = String(nameInput || '').trim();
+    const ext = String(typeExt || '').trim().replace(/^\./, '').toLowerCase();
+    if (!name) return { ok: false, error: 'Zadej název souboru.' };
+    if (/[\\/:*?"<>|]/.test(name)) return { ok: false, error: 'Název nesmí obsahovat znaky \\ / : * ? " < > |.' };
+    if (!extOf(name)) {
+      if (!ext) return { ok: false, error: 'Vyber typ souboru, nebo napiš příponu do názvu (např. moje.html).' };
+      name = name + '.' + ext;
+    }
+    if (S.files.some(f => f.name.toLowerCase() === name.toLowerCase())) {
+      S.current = S.files.find(f => f.name.toLowerCase() === name.toLowerCase()).name; save();
+      return { ok: false, error: 'Soubor ' + name + ' už v pracovním prostoru je, otevřel jsem ho.' };
+    }
+    const entry = { name, content: templateFor(name), folder: null, simId: null, dirty: true };
+    S.files.push(entry); S.current = name; save();
+    return { ok: true, file: entry };
+  }
+
+  async function importFileObject(file, winId) {
+    const st = winId ? uiFor(winId) : null;
+    const say = msg => { if (st) { st.output = msg; st.panel = 'output'; } try { toast(msg); } catch (e) {} };
+    if (!file || !file.name) return { ok: false, error: 'Nebyl vybrán žádný soubor.' };
+    if (!isTextFile(file)) {
+      const msg = 'Soubor ' + file.name + ' editor neumí otevřít – není to textový soubor (HTML, JS, Python, CSS, TXT, MD, JSON, XML…).';
+      say(msg); if (winId) rerender(winId);
+      return { ok: false, error: msg };
+    }
+    const text = await fileText(file);
+    if (text == null) {
+      const msg = 'Soubor ' + file.name + ' se nepodařilo přečíst jako text.';
+      say(msg); if (winId) rerender(winId);
+      return { ok: false, error: msg };
+    }
+    let entry = S.files.find(f => (file.id && f.simId === file.id) ||
+      (f.name === file.name && (f.folder || null) === (file.folder || null)));
+    if (!entry && S.files.some(f => f.name === file.name)) {
+      /* stejný název z jiné složky – importuj jako kopii, nic nepřepisuj */
+      let n = baseOf(file.name) + ' (2).' + extOf(file.name), i = 2;
+      while (S.files.some(f => f.name === n)) n = baseOf(file.name) + ' (' + (++i) + ').' + extOf(file.name);
+      entry = { name: n, content: text, folder: file.folder || null, simId: file.id || null, dirty: false };
+      S.files.push(entry);
+    } else if (!entry) {
+      entry = { name: file.name, content: text, folder: file.folder || null, simId: file.id || null, dirty: false };
+      S.files.push(entry);
+    } else {
+      entry.content = text; entry.folder = file.folder || entry.folder;
+      if (file.id) entry.simId = file.id;
+      entry.dirty = false;
+    }
+    S.current = entry.name; save();
+    if (st) st.output = 'Importováno ze souborů simulátoru: ' + (entry.folder ? entry.folder + '\\' : '') + file.name;
+    if (winId) rerender(winId);
+    return { ok: true, file: entry };
+  }
+
+  function importFromSimFiles(winId) {
+    if (typeof openLocalFilePicker !== 'function') { try { toast('Simulátorový Průzkumník není dostupný.'); } catch (e) {} return; }
+    openLocalFilePicker({
+      title: 'Visual Studio – importovat ze souborů simulátoru',
+      folder: 'Vše',
+      onSelect: f => { importFileObject(f, winId); }
+    });
+  }
+
+  async function saveEntry(entry) {
+    const folder = entry.folder || 'Dokumenty';
+    let id = entry.simId || null;
+    if (!id && typeof dbGetAllFiles === 'function') {
+      const all = await dbGetAllFiles();
+      const rec = all.find(r => !r.isFolder && r.name === entry.name && (r.folder || 'Dokumenty') === folder);
+      if (rec) id = rec.id;
+    }
+    if (!id) id = 'vs154_' + btoa(unescape(encodeURIComponent(folder + '/' + entry.name))).replace(/[^a-zA-Z0-9]/g, '').slice(0, 48);
+    const rec = { id, name: entry.name, folder, mime: MIME[extOf(entry.name)] || 'text/plain',
+      size: entry.content.length, content: entry.content, updatedAt: Date.now() };
+    let okSave = true;
+    if (typeof dbPutFile === 'function') okSave = await dbPutFile(rec);
+    if (okSave !== false) { entry.simId = id; entry.folder = folder; entry.dirty = false; save(); }
+    return { ok: okSave !== false, record: rec };
+  }
+
+  async function saveCurrent(winId) {
+    const entry = cur();
+    const st = winId ? uiFor(winId) : null;
+    if (!entry) { if (st) st.output = 'Není co ukládat – pracovní prostor je prázdný. Nejdřív vytvoř nebo importuj soubor.'; if (winId) rerender(winId); return { ok: false }; }
+    const r = await saveEntry(entry);
+    const msg = r.ok
+      ? 'Uloženo do souborů simulátoru: ' + entry.folder + '\\' + entry.name + ' (najdeš ho v Průzkumníku souborů).'
+      : 'Uložení se nepodařilo.';
+    if (st) { st.output = msg; st.panel = 'output'; }
+    try { pushNotification('Visual Studio', msg, VS_ICON); } catch (e) { try { toast(msg); } catch (e2) {} }
+    refreshExplorerWindows();
+    if (winId) rerender(winId);
+    return r;
+  }
+
+  async function exportExe(winId, opts) {
+    opts = opts || {};
+    const entry = cur();
+    const st = winId ? uiFor(winId) : null;
+    if (!entry) { if (st) st.output = 'Není co exportovat – nejdřív vytvoř nebo importuj soubor.'; if (winId) rerender(winId); return { ok: false }; }
+    const appName = String(opts.appName || baseOf(entry.name) || 'Moje aplikace').trim();
+    if (!appName) return { ok: false, error: 'Zadej název aplikace.' };
+    const icon = String(opts.iconUrl || '').trim() || VS_ICON;
+    const code = entry.content;
+    const isHtml = /\.html?$/i.test(entry.name);
+    const appCode = isHtml ? code
+      : '<main style="font:16px Segoe UI;padding:32px"><h1>' + esc(appName) + '</h1>' +
+        '<p>Toto je export aplikace ze simulátoru. Zdrojový kód je uložen v tomto virtuálním balíčku.</p>' +
+        '<pre style="white-space:pre-wrap">' + esc(code) + '</pre></main>';
+    let app = entry.appId ? (sysState.customApps || []).find(a => a.id === entry.appId) : null;
+    if (!app) {
+      app = { id: 'custom_' + Date.now(), category: 'Moje aplikace', desktop: true, pinned: false,
+        installed: true, custom: true };
+      sysState.customApps.push(app);
+      entry.appId = app.id;
+    }
+    app.name = appName; app.icon = icon; app.fallback = 'APP'; app.color = '#7C3AED'; app.code = appCode;
+    if (!sysState.installedApps.includes(app.id)) sysState.installedApps.push(app.id);
+    try { saveSysState(); } catch (e) {}
+    save();
+    const payload = new Blob([JSON.stringify(
+      { format: 'Windows 11 Pro Simulator app package', name: appName, icon, sourceFile: entry.name, source: code }, null, 2)],
+      { type: 'application/vnd.simulator-app' });
+    if (typeof dbPutFile === 'function') {
+      await dbPutFile({ id: 'vs154exe_' + app.id, name: appName + '.exe', folder: 'Plocha',
+        mime: 'application/vnd.simulator-app', size: payload.size, blob: payload, updatedAt: Date.now() });
+    }
+    try { renderDesktop(); renderTaskbar(); } catch (e) {}
+    const msg = 'Aplikace „' + appName + '“ byla přidána na plochu simulátoru a balíček ' + appName +
+      '.exe uložen do složky Plocha. .exe je virtuální balíček simulátoru, ne nativní program Windows.';
+    if (st) { st.output = msg; st.panel = 'output'; st.showExport = false; }
+    try { toast(msg); } catch (e) {}
+    refreshExplorerWindows();
+    if (winId) rerender(winId);
+    return { ok: true, app };
+  }
+
+  function runCurrent(winId) {
+    const entry = cur();
+    const st = winId ? uiFor(winId) : { panel: 'output', output: '', preview: false };
+    if (!entry) { st.output = 'Není co spouštět – pracovní prostor je prázdný.'; if (winId) rerender(winId); return st.output; }
+    const ext = extOf(entry.name), code = entry.content;
+    st.preview = false;
+    if (ext === 'html' || ext === 'htm') {
+      st.preview = true;
+      const title = (code.match(/<title>(.*?)<\/title>/i) || [])[1] || '(bez titulku)';
+      st.output = 'HTML náhled souboru ' + entry.name + ' je pod editorem. Titulek: ' + title;
+    } else if (ext === 'js' || ext === 'mjs') {
+      const logs = [];
+      try {
+        const fakeConsole = { log: (...a) => logs.push(a.map(x => typeof x === 'object' ? JSON.stringify(x) : String(x)).join(' ')),
+          warn: (...a) => logs.push(a.join(' ')), error: (...a) => logs.push('Chyba: ' + a.join(' ')) };
+        new Function('console', code)(fakeConsole);
+        st.output = logs.join('\n') || '(žádný výstup konzole)';
+      } catch (e) { st.output = 'Chyba: ' + e.message; }
+    } else if (ext === 'py') {
+      st.output = runPythonSim(code);
+    } else if (ext === 'json') {
+      try { JSON.parse(code); st.output = entry.name + ' je platný JSON.'; }
+      catch (e) { st.output = 'Neplatný JSON: ' + e.message; }
+    } else {
+      st.output = 'Pro typ .' + (ext || '?') + ' není v simulátoru spouštěč. HTML zobrazí náhled, JS a Python vypíšou výstup konzole.';
+    }
+    st.panel = 'output';
+    if (winId) rerender(winId);
+    return st.output;
+  }
+
+  function runPythonSim(code) {
+    const vars = {}, res = [];
+    for (const raw of String(code).split('\n')) {
+      const line = raw.trim();
+      if (!line || line.startsWith('#') || /^(def |for |while |if |elif |else:|return |import |from )/.test(line)) continue;
+      const mAssign = line.match(/^([A-Za-z_]\w*)\s*=\s*(.+)$/);
+      if (mAssign && !line.startsWith('print')) {
+        try { vars[mAssign[1]] = Function(...Object.keys(vars), 'return (' + mAssign[2] + ')')(...Object.values(vars)); } catch (e) {}
+        continue;
+      }
+      const mPrint = line.match(/^print\((.*)\)$/);
+      if (mPrint) {
+        let expr = mPrint[1].replace(/^f(["'])(.*)\1$/, (m, q, body) => '`' + body.replace(/\{([^}]+)\}/g, '${$1}') + '`');
+        try { res.push(String(Function(...Object.keys(vars), 'return (' + expr + ')')(...Object.values(vars)))); }
+        catch (e) { res.push(mPrint[1].replace(/^["']|["']$/g, '')); }
+      }
+    }
+    return (res.length ? res.join('\n') : 'Skript proběhl bez výpisu.') +
+      '\n[Python simulace výpisu – v simulátoru neběží skutečný Python]';
+  }
+
+  function problemsFor(entry) {
+    if (!entry) return [];
+    const out = [], ext = extOf(entry.name), code = entry.content;
+    if ((ext === 'html' || ext === 'htm')) {
+      if (!/<!doctype html>/i.test(code)) out.push('HTML nemá <!DOCTYPE html> na začátku.');
+      if (!/<title>.+<\/title>/i.test(code)) out.push('HTML nemá titulek <title>.');
+      if (!/<\/html>/i.test(code)) out.push('HTML nemá uzavírací </html>.');
+    }
+    if (ext === 'js' || ext === 'mjs') {
+      try { new Function(code); } catch (e) { out.push('Chyba syntaxe JavaScriptu: ' + e.message); }
+    }
+    if (ext === 'json') {
+      try { JSON.parse(code); } catch (e) { out.push('Neplatný JSON: ' + e.message); }
+    }
+    return out;
+  }
+
+  function deleteFile(name) {
+    S.files = S.files.filter(f => f.name !== name);
+    if (S.current === name) S.current = S.files.length ? S.files[0].name : null;
+    save();
+  }
+
+  function commit() {
+    const changed = S.files.filter(f => S.snapshot[f.name] !== f.content);
+    if (!changed.length) return { ok: false, error: 'Není co commitnout, pracovní strom je čistý.' };
+    S.snapshot = {}; S.files.forEach(f => { S.snapshot[f.name] = f.content; });
+    const c = { hash: Math.random().toString(16).slice(2, 9),
+      msg: 'Úprava souborů: ' + changed.map(f => f.name).join(', '),
+      at: new Date().toLocaleString('cs-CZ'), files: changed.length };
+    S.commits.unshift(c); save();
+    return { ok: true, commit: c };
+  }
+
+  /* ---------- vykreslení ---------- */
+  function rerender(winId) {
+    try {
+      const w = (typeof openWindows !== 'undefined' ? openWindows : []).find(x => x.winId === winId);
+      if (w) renderWindowContent(w);
+    } catch (e) {}
+  }
+  function rerenderVsWindows() {
+    try { (typeof openWindows !== 'undefined' ? openWindows : []).filter(w => w.appId === 'visualstudio').forEach(w => renderWindowContent(w)); } catch (e) {}
+  }
+  function refreshExplorerWindows() {
+    try {
+      (typeof openWindows !== 'undefined' ? openWindows : [])
+        .filter(w => ['explorer', 'thispc', 'recyclebin'].includes(w.appId))
+        .forEach(w => renderWindowContent(w));
+    } catch (e) {}
+  }
+
+  const btn = 'px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-xs';
+  const btnA = 'px-2.5 py-1 rounded bg-violet-700 hover:bg-violet-600 text-xs font-semibold text-white';
+  const inp = 'bg-zinc-900 border border-zinc-700 rounded px-2 py-1 text-xs text-white';
+
+  function renderVS(winObj, container) {
+    const winId = winObj.winId;
+    const st = uiFor(winId);
+    /* soubor předaný při otevření aplikace (např. z Průzkumníku) */
+    const paramFile = winObj.params && winObj.params.file;
+    if (paramFile && !st.paramDone) {
+      st.paramDone = true;
+      importFileObject(paramFile, winId);
+    }
+    const entry = cur();
+    const changedCount = S.files.filter(f => S.snapshot[f.name] !== f.content).length;
+    const problems = problemsFor(entry);
+
+    const fileList = S.files.length ? S.files.map(f => `
+      <div class="flex items-center gap-1">
+        <button data-vs-open="${esc(f.name)}" class="flex-1 text-left px-2 py-1 rounded truncate ${S.current === f.name ? 'bg-white/15' : 'hover:bg-white/10'}" title="${esc(f.folder ? f.folder + '\\' + f.name : f.name + ' (zatím neuloženo do souborů simulátoru)')}">
+          ${esc(f.name)}${f.dirty ? ' <span class="text-amber-300">●</span>' : ''}
+          <span class="block text-[10px] opacity-50">${esc(f.folder ? f.folder : 'neuloženo')}</span>
+        </button>
+        <button data-vs-delete="${esc(f.name)}" class="px-1.5 py-1 rounded hover:bg-red-500/30" title="Odebrat z pracovního prostoru (soubor v simulátoru zůstane)">✕</button>
+      </div>`).join('')
+      : '<div class="px-1 py-2 opacity-70 leading-relaxed">Pracovní prostor je prázdný.<br>Nejdřív si soubor vytvoř, nebo ho importuj ze souborů simulátoru.</div>';
+
+    const tabs = S.files.map(f =>
+      `<button data-vs-open="${esc(f.name)}" class="px-3 py-1 rounded-t ${S.current === f.name ? 'bg-[#2d2d2d]' : 'opacity-60 hover:opacity-100'}">${esc(f.name)}${f.dirty ? ' ●' : ''}</button>`).join('');
+
+    const newForm = st.showNew ? `
+      <div class="px-3 py-2 bg-[#252526] border-b border-zinc-800 flex flex-wrap items-end gap-2 text-xs">
+        <label class="flex flex-col gap-1">Název souboru
+          <input id="vs154-new-name-${winId}" class="${inp} w-44" placeholder="např. moje-stranka">
+        </label>
+        <label class="flex flex-col gap-1">Typ souboru
+          <select id="vs154-new-type-${winId}" class="${inp}">
+            ${['html', 'js', 'py', 'css', 'txt', 'md', 'json', 'xml'].map(t => `<option value="${t}">.${t}</option>`).join('')}
+          </select>
+        </label>
+        <label class="flex flex-col gap-1">nebo jiná přípona
+          <input id="vs154-new-ext-${winId}" class="${inp} w-24" placeholder="např. cs">
+        </label>
+        <button data-vs-action="create" class="${btnA}">Vytvořit soubor</button>
+        <button data-vs-action="cancel-new" class="${btn}">Zrušit</button>
+        <span class="opacity-60">Příponu můžeš napsat i rovnou do názvu, třeba moje.html.</span>
+      </div>` : '';
+
+    const exportForm = st.showExport ? `
+      <div class="px-3 py-2 bg-[#252526] border-b border-zinc-800 flex flex-wrap items-end gap-2 text-xs">
+        <label class="flex flex-col gap-1">Název aplikace pro plochu
+          <input id="vs154-exp-name-${winId}" class="${inp} w-44">
+        </label>
+        <label class="flex flex-col gap-1">Ikona – URL obrázku (prázdné = ikona Visual Studia)
+          <input id="vs154-exp-icon-${winId}" class="${inp} w-64" placeholder="https://…">
+        </label>
+        <button data-vs-action="pick-icon" class="${btn}">Vybrat ikonu ze souborů simulátoru…</button>
+        <button data-vs-action="export" class="${btnA}">Exportovat .exe</button>
+        <button data-vs-action="cancel-export" class="${btn}">Zrušit</button>
+      </div>` : '';
+
+    const editorArea = entry ? `
+        <div class="flex items-center gap-1 px-2 pt-1.5 flex-wrap">${tabs}</div>
+        <textarea id="vs154-code-${winId}" spellcheck="false" aria-label="Editor souboru ${esc(entry.name)}"
+          class="flex-1 min-h-[180px] bg-[#1e1e1e] text-zinc-100 font-mono text-[12px] leading-5 p-3 focus:outline-none resize-none selectable-text"></textarea>
+        <div class="px-3 py-1 text-[11px] opacity-70 border-t border-white/10">
+          ${esc(entry.folder ? entry.folder + '\\' + entry.name : entry.name + ' – zatím neuloženo do souborů simulátoru')}
+          ${entry.dirty ? ' · neuložené změny ●' : ' · uloženo'}
+        </div>
+        ${st.preview && /\.html?$/i.test(entry.name) ? `<iframe id="vs154-preview-${winId}" title="HTML náhled" class="w-full h-56 bg-white border-t border-white/10"></iframe>` : ''}`
+      : `<div class="flex-1 flex flex-col items-center justify-center gap-3 p-6 text-center">
+          <img src="${VS_ICON}" class="w-14 h-14" alt="">
+          <div class="font-semibold text-sm">Visual Studio 2026</div>
+          <p class="opacity-70 max-w-md leading-relaxed">Pracovní prostor je prázdný – žádné předpřipravené soubory tu nejsou.
+          Nejdřív si soubor vytvoř (HTML nebo cokoliv jiného), nebo ho importuj ze souborů simulátoru.
+          Pak ho můžeš upravit, uložit do souborů simulátoru a exportovat jako .exe aplikaci na plochu.</p>
+          <div class="flex gap-2 flex-wrap justify-center">
+            <button data-vs-action="show-new" class="${btnA}">+ Vytvořit soubor</button>
+            <button data-vs-action="import" class="${btn}">Importovat ze souborů simulátoru…</button>
+          </div>
+        </div>`;
+
+    const panelBody = st.panel === 'problems'
+      ? (problems.length ? problems.map(p => '⚠ ' + p).join('\n') : 'Žádné problémy nenalezeny.')
+      : st.panel === 'terminal'
+        ? (st.terminal || 'Terminál pracovního prostoru. Příkazy: ls, cat <soubor>, echo <text>, clear, help')
+        : (st.output || 'Připraveno. Vytvoř nebo importuj soubor a stiskni Spustit.');
+
+    container.innerHTML = `
+    <div class="flex flex-col h-full text-xs" style="background:#1e1e1e;color:#d4d4d4;min-height:480px">
+      <div class="px-3 py-2 bg-[#252526] border-b border-zinc-800 flex flex-wrap items-center gap-2">
+        <img src="${VS_ICON}" class="w-4 h-4" alt="">
+        <span class="font-semibold text-purple-300">Visual Studio 2026</span>
+        <span class="flex-1"></span>
+        <button data-vs-action="show-new" class="${btn}">+ Nový soubor</button>
+        <button data-vs-action="import" class="${btn}">Importovat ze souborů simulátoru…</button>
+        <button data-vs-action="save" class="${btn}">Uložit</button>
+        <button data-vs-action="show-export" class="${btnA}">Exportovat .exe</button>
+        <button data-vs-action="run" class="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-500 font-semibold text-white text-xs">▶ Spustit</button>
+      </div>
+      ${newForm}${exportForm}
+      <div class="flex flex-1 min-h-0">
+        <div class="w-52 shrink-0 border-r border-white/10 p-2 space-y-1 overflow-y-auto">
+          <div class="font-bold opacity-70 px-1">PRŮZKUMNÍK – PRACOVNÍ PROSTOR</div>
+          ${fileList}
+          ${st.confirmDelete ? `<div class="px-1 py-1 text-amber-200">Odebrat „${esc(st.confirmDelete)}“ z pracovního prostoru? Uložený soubor v simulátoru zůstane.
+            <div class="flex gap-1 mt-1"><button data-vs-action="delete-confirm" class="${btn}">Odebrat</button>
+            <button data-vs-action="delete-cancel" class="${btn}">Zrušit</button></div></div>` : ''}
+          <div class="pt-2 font-bold opacity-70 px-1">ROZŠÍŘENÍ</div>
+          ${['Prettier', 'ESLint', 'GitLens', 'Python', 'Live Server'].map(x =>
+            `<div class="flex justify-between items-center px-1 py-0.5"><span>${x}</span>
+             <button data-vs-ext="${x}" class="${btn} !py-0.5">${S.extensions.includes(x) ? 'Odebrat' : 'Nainstalovat'}</button></div>`).join('')}
+          <div class="pt-2 font-bold opacity-70 px-1">GIT</div>
+          <div class="px-1 opacity-80">Větev: main<br>Změněné soubory: ${changedCount}</div>
+          <button data-vs-action="commit" class="${btn} w-full">Commit (lokálně v simulátoru)</button>
+          ${S.commits.slice(0, 3).map(c => `<div class="px-1 opacity-60">${esc(c.hash)} · ${esc(c.msg)}</div>`).join('')}
+        </div>
+        <div class="flex-1 flex flex-col min-w-0">
+          ${editorArea}
+          <div class="border-t border-white/10">
+            <div class="flex gap-3 px-3 py-1">
+              ${[['output', 'Výstup'], ['problems', 'Problémy' + (problems.length ? ' (' + problems.length + ')' : '')], ['terminal', 'Terminál']]
+                .map(([v, n]) => `<button data-vs-panel="${v}" class="${st.panel === v ? 'font-bold underline' : 'opacity-60'}">${n}</button>`).join('')}
+            </div>
+            <pre class="px-3 pb-2 font-mono text-[11px] whitespace-pre-wrap max-h-28 overflow-y-auto selectable-text">${esc(panelBody)}</pre>
+            ${st.panel === 'terminal' ? `<div class="px-3 pb-2 flex gap-2"><span class="font-mono">&gt;</span>
+              <input id="vs154-term-${winId}" class="${inp} flex-1 font-mono" placeholder="ls / cat soubor / help"></div>` : ''}
+          </div>
+        </div>
+      </div>
+    </div>`;
+
+    /* hodnoty polí nastav přes vlastnosti, ne přes HTML */
+    const ta = document.getElementById('vs154-code-' + winId);
+    if (ta && entry) {
+      ta.value = entry.content;
+      ta.addEventListener('input', () => {
+        entry.content = ta.value; entry.dirty = true; save();
+      });
+    }
+    const expName = document.getElementById('vs154-exp-name-' + winId);
+    if (expName) expName.value = entry ? baseOf(entry.name) : '';
+    const expIcon = document.getElementById('vs154-exp-icon-' + winId);
+    if (expIcon && st.iconUrl) expIcon.value = st.iconUrl;
+    const preview = document.getElementById('vs154-preview-' + winId);
+    if (preview && entry) preview.srcdoc = entry.content;
+    const term = document.getElementById('vs154-term-' + winId);
+    if (term) term.addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      const cmd = term.value.trim(); term.value = '';
+      st.terminal = runTerminal(cmd, st);
+      rerender(winId);
+    });
+
+    container.querySelectorAll('[data-vs-open]').forEach(b => b.onclick = () => {
+      S.current = b.dataset.vsOpen; save(); st.preview = false; rerender(winId);
+    });
+    container.querySelectorAll('[data-vs-delete]').forEach(b => b.onclick = () => {
+      st.confirmDelete = b.dataset.vsDelete; rerender(winId);
+    });
+    container.querySelectorAll('[data-vs-ext]').forEach(b => b.onclick = () => {
+      const x = b.dataset.vsExt, i = S.extensions.indexOf(x);
+      if (i >= 0) S.extensions.splice(i, 1); else S.extensions.push(x);
+      save(); rerender(winId);
+    });
+    container.querySelectorAll('[data-vs-panel]').forEach(b => b.onclick = () => {
+      st.panel = b.dataset.vsPanel; rerender(winId);
+    });
+    container.querySelectorAll('[data-vs-action]').forEach(b => b.onclick = async () => {
+      const action = b.dataset.vsAction;
+      if (action === 'show-new') { st.showNew = true; st.showExport = false; rerender(winId); }
+      else if (action === 'cancel-new') { st.showNew = false; rerender(winId); }
+      else if (action === 'create') {
+        const name = (document.getElementById('vs154-new-name-' + winId) || {}).value || '';
+        const customExt = ((document.getElementById('vs154-new-ext-' + winId) || {}).value || '').trim();
+        const type = customExt || (document.getElementById('vs154-new-type-' + winId) || {}).value || '';
+        const r = createFile(name, type);
+        st.output = r.ok
+          ? 'Vytvořen soubor ' + r.file.name + '. Uprav ho v editoru a ulož tlačítkem Uložit do souborů simulátoru.'
+          : r.error;
+        st.panel = 'output'; if (r.ok) st.showNew = false;
+        rerender(winId);
+      }
+      else if (action === 'import') importFromSimFiles(winId);
+      else if (action === 'save') await saveCurrent(winId);
+      else if (action === 'run') runCurrent(winId);
+      else if (action === 'show-export') {
+        if (!cur()) { st.output = 'Není co exportovat – nejdřív vytvoř nebo importuj soubor.'; st.panel = 'output'; }
+        else { st.showExport = true; st.showNew = false; }
+        rerender(winId);
+      }
+      else if (action === 'cancel-export') { st.showExport = false; rerender(winId); }
+      else if (action === 'pick-icon') {
+        if (typeof openLocalFilePicker === 'function') {
+          openLocalFilePicker({
+            title: 'Visual Studio – vybrat ikonu ze souborů simulátoru', folder: 'Obrázky',
+            onSelect: async f => {
+              st.iconUrl = await iconUrlFromSimFile(f);
+              st.output = st.iconUrl ? 'Ikona vybrána ze souborů simulátoru: ' + f.name
+                : 'Soubor ' + f.name + ' nejde použít jako ikonu (potřeba obrázek PNG/JPG/SVG).';
+              rerender(winId);
+            }
+          });
+        }
+      }
+      else if (action === 'export') {
+        const appName = (document.getElementById('vs154-exp-name-' + winId) || {}).value || '';
+        const iconUrl = (document.getElementById('vs154-exp-icon-' + winId) || {}).value || '';
+        await exportExe(winId, { appName, iconUrl });
+      }
+      else if (action === 'delete-confirm') {
+        if (st.confirmDelete) deleteFile(st.confirmDelete);
+        st.confirmDelete = null; rerender(winId);
+      }
+      else if (action === 'delete-cancel') { st.confirmDelete = null; rerender(winId); }
+      else if (action === 'commit') {
+        const r = commit();
+        st.output = r.ok ? 'Commit ' + r.commit.hash + ' uložen lokálně v simulátoru (' + r.commit.files + ' souborů).' : r.error;
+        st.panel = 'output'; rerender(winId);
+      }
+    });
+  }
+
+  async function iconUrlFromSimFile(f) {
+    if (!f) return '';
+    if (typeof f.content === 'string' && f.content.startsWith('data:image/')) return f.content;
+    if (typeof f.dataUrl === 'string' && f.dataUrl.startsWith('data:image/')) return f.dataUrl;
+    if (f.blob && String(f.mime || f.blob.type || '').startsWith('image/')) {
+      return await new Promise(resolve => {
+        try {
+          const r = new FileReader();
+          r.onload = () => resolve(String(r.result || ''));
+          r.onerror = () => resolve('');
+          r.readAsDataURL(f.blob);
+        } catch (e) { resolve(''); }
+      });
+    }
+    if (extOf(f.name) === 'svg' && typeof f.content === 'string') {
+      return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(f.content);
+    }
+    return '';
+  }
+
+  function runTerminal(cmd, st) {
+    const prev = st.terminal ? st.terminal + '\n' : '';
+    const [head, ...rest] = cmd.split(/\s+/);
+    let out;
+    if (!cmd) out = '';
+    else if (head === 'help') out = 'Příkazy: ls (soubory pracovního prostoru), cat <soubor>, echo <text>, clear, help';
+    else if (head === 'ls' || head === 'dir') out = S.files.length ? S.files.map(f => f.name + (f.folder ? '  (' + f.folder + ')' : '  (neuloženo)')).join('\n') : '(pracovní prostor je prázdný)';
+    else if (head === 'cat' || head === 'type') {
+      const f = S.files.find(x => x.name === rest.join(' '));
+      out = f ? f.content : 'Soubor ' + rest.join(' ') + ' v pracovním prostoru není.';
+    }
+    else if (head === 'echo') out = rest.join(' ');
+    else if (head === 'clear' || head === 'cls') return '';
+    else out = 'Neznámý příkaz: ' + head + '. Napiš help.';
+    return (prev + '> ' + cmd + '\n' + out).slice(-4000);
+  }
+
+  /* ---------- sjednocení: jeden editor pro aplikaci visualstudio ---------- */
+  migrate();
+  const prevRender = renderWindowContent;
+  renderWindowContent = function (winObj) {
+    if (winObj && winObj.appId === 'visualstudio') {
+      const container = document.getElementById('content_' + winObj.winId);
+      if (container) { renderVS(winObj, container); return; }
+    }
+    return prevRender(winObj);
+  };
+
+  /* staré akce batchF editoru přesměruj na nový pracovní prostor,
+     ať žádná cesta nevytvoří falešné seed soubory */
+  try {
+    if (window.__batchF) {
+      window.__batchF.vsOpen = (winId, f) => { S.current = f; save(); rerender(winId); };
+      window.__batchF.vsNewFile = winId => { uiFor(winId).showNew = true; rerender(winId); };
+      window.__batchF.vsEdit = () => {};
+      window.__batchF.vsSave = winId => saveCurrent(winId);
+      window.__batchF.vsRun = winId => runCurrent(winId);
+      window.__batchF.vsPanel = (winId, v) => { uiFor(winId).panel = v; rerender(winId); };
+      window.__batchF.vsExtension = (winId, name) => {
+        const i = S.extensions.indexOf(name);
+        if (i >= 0) S.extensions.splice(i, 1); else S.extensions.push(name);
+        save(); rerender(winId);
+      };
+      window.__batchF.vsCommit = winId => { commit(); rerender(winId); };
+    }
+  } catch (e) {}
+  /* staré globální funkce prvního editoru */
+  try {
+    window.vsOpenLocal = winId => importFromSimFiles(winId);
+    window.vsSaveLocal = winId => saveCurrent(winId);
+    window.vsExportExe = winId => { uiFor(winId).showExport = true; rerender(winId); };
+    window.vsRunCode = winId => runCurrent(winId);
+  } catch (e) {}
+
+  /* sekce na konci aplikace: žádný druhý editor, jen tok a zkratky */
+  try {
+    if (window.__v15 && window.__v15.register) {
+      window.__v15.register('visualstudio', (panel, api, win) => {
+        const winId = win && win.winId;
+        const h = document.createElement('h3'); h.textContent = 'Visual Studio – pracovní prostor';
+        const sub = document.createElement('div'); sub.className = 'v15-sub';
+        sub.textContent = 'Soubory si nejdřív vytvoř, nebo importuj ze souborů simulátoru. Pak je můžeš upravit, uložit zpět do souborů simulátoru a exportovat jako .exe aplikaci na plochu. Žádné předpřipravené soubory tu nejsou.';
+        const info = document.createElement('div'); info.className = 'v15-sub';
+        info.textContent = S.files.length
+          ? 'V pracovním prostoru: ' + S.files.map(f => f.name).join(', ')
+          : 'Pracovní prostor je zatím prázdný.';
+        panel.appendChild(h); panel.appendChild(sub); panel.appendChild(info);
+        panel.appendChild(api.row(
+          api.btn('Vytvořit soubor', () => { if (winId) { uiFor(winId).showNew = true; rerender(winId); } }),
+          api.btn('Importovat ze souborů simulátoru…', () => { if (winId) importFromSimFiles(winId); }),
+          api.btn('Uložit aktuální soubor', () => { if (winId) saveCurrent(winId); }),
+          api.btn('Exportovat .exe', () => { if (winId) { uiFor(winId).showExport = true; rerender(winId); } }, 'primary')
+        ));
+      });
+    }
+  } catch (e) {}
+
+  window.__v154vs = {
+    state: () => S, save, migration,
+    createFile, importFileObject, importFromSimFiles, saveCurrent, saveEntry,
+    exportExe, runCurrent, deleteFile, commit, problemsFor, isTextFile, TEXT_EXTS,
+    renderVS, uiFor
+  };
+})();
 
 </script>
 </body>
