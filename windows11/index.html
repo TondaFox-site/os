@@ -7,7 +7,7 @@
 
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Windows 11 Pro (25H2) – v15.5</title>
+  <title>Windows 11 Pro (25H2) – v15.5.1</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -5249,6 +5249,11 @@ function renderSettingsApp(winObj, container) {
   container.innerHTML = `
     <div class="flex h-full win-body">
       <div class="w-48 win-card border-r p-2.5 space-y-1 shrink-0 overflow-y-auto">
+        <div class="px-1 pb-1 flex items-center gap-1">
+          <button id="set_back_${winId}" onclick="window.__v1551nav && window.__v1551nav.back('${winId}')" title="Zpět" class="w-8 h-8 rounded-lg hover:bg-slate-500/15 flex items-center justify-center text-sm" style="opacity:.35">←</button>
+          <button id="set_fwd_${winId}" onclick="window.__v1551nav && window.__v1551nav.forward('${winId}')" title="Dopředu" class="w-8 h-8 rounded-lg hover:bg-slate-500/15 flex items-center justify-center text-sm" style="opacity:.35">→</button>
+          <span class="text-xs font-semibold px-1">Nastavení</span>
+        </div>
         <div class="px-3 py-2 mb-1 flex items-center gap-2.5">
           <img src="${sysState.user.avatar}" onerror="iconFallback(this,'U','#2563EB')" class="w-8 h-8 rounded-full object-cover bg-blue-600">
           <div class="overflow-hidden">
@@ -38238,6 +38243,7 @@ const F={taskmgr:'Hledání procesu|Řazení procesů podle CPU/paměti/názvu|O
       const scroll = body && sameTab ? body.scrollTop : 0;
       const r = origTab(winId, tab, focusApp);
       tabByWin[winId] = tab;
+      try { const _w = openWindows.find(x => x.winId === winId); if (_w) { _w.params = _w.params || {}; _w.params.tab = tab; } } catch (e) {}
       dedupeSettings(winId, tab);
       const b2 = $('set_body_' + winId);
       if (b2 && sameTab) b2.scrollTop = scroll;
@@ -38251,8 +38257,8 @@ const F={taskmgr:'Hledání procesu|Řazení procesů podle CPU/paměti/názvu|O
       if (winObj.appId === 'settings') {
         const body = $('set_body_' + winObj.winId);
         if (body) scroll = body.scrollTop;
-        tab = tabByWin[winObj.winId] || (winObj.params && winObj.params.tab);
-        if (tab && winObj.params) winObj.params.tab = tab;
+        tab = (winObj.params && winObj.params.tab) || tabByWin[winObj.winId];
+        if (tab !== tabByWin[winObj.winId]) scroll = 0; /* navigace: nová sekce odshora */
       }
       const r = origContent(winObj);
       if (winObj.appId === 'settings') {
@@ -38294,6 +38300,97 @@ const F={taskmgr:'Hledání procesu|Řazení procesů podle CPU/paměti/názvu|O
     dedupeSettings, refreshSettingsPreserving,
     _storeFaceSet: storeFaceSet, _loadFaceSet: loadFaceSet,
     state: () => BL
+  };
+})();
+
+</script>
+<script>
+/* ===== modul 98-settings-nav.js ===== */
+/* ===== v15.5.1: navigace v Nastavení (zpět / dopředu) =====
+   Příčina chyby v15.5: klik na kategorii volá openApp('settings',{tab}),
+   který nastaví params.tab na novou sekci a zavolá renderWindowContent.
+   Obal modulu 97 ale params.tab přepsal zpět na starou sekci
+   (tabByWin), aby zachoval scroll – takže se nešlo nikam dostat.
+   Oprava je v build.mjs (params.tab má přednost, scroll jen při
+   stejné sekci, aktuální sekce se synchronizuje do params).
+   Tento modul přidává historii zpět/dopředu jako pravé Nastavení. */
+(function () {
+  'use strict';
+  const historyByWin = {};
+  let suppressRecord = false;
+
+  function hist(winId) {
+    if (!historyByWin[winId]) historyByWin[winId] = { stack: [], index: -1 };
+    return historyByWin[winId];
+  }
+  function updateButtons(winId) {
+    const h = hist(winId);
+    const back = document.getElementById('set_back_' + winId);
+    const fwd = document.getElementById('set_fwd_' + winId);
+    if (back) {
+      back.disabled = h.index <= 0;
+      back.style.opacity = h.index <= 0 ? '.35' : '1';
+      back.title = h.index > 0 ? 'Zpět' : 'Zpět (není kam)';
+    }
+    if (fwd) {
+      fwd.disabled = h.index >= h.stack.length - 1;
+      fwd.style.opacity = h.index >= h.stack.length - 1 ? '.35' : '1';
+      fwd.title = h.index < h.stack.length - 1 ? 'Dopředu' : 'Dopředu (není kam)';
+    }
+  }
+  function record(winId, tab) {
+    if (!tab || suppressRecord) return;
+    const h = hist(winId);
+    if (h.stack[h.index] === tab) return;
+    h.stack = h.stack.slice(0, h.index + 1);
+    h.stack.push(tab);
+    h.index = h.stack.length - 1;
+  }
+  function go(winId, delta) {
+    const h = hist(winId);
+    const next = h.index + delta;
+    if (next < 0 || next >= h.stack.length) return false;
+    h.index = next;
+    const tab = h.stack[h.index];
+    suppressRecord = true;
+    try {
+      const win = (typeof openWindows !== 'undefined')
+        ? openWindows.find(w => w.winId === winId) : null;
+      if (win) { win.params = win.params || {}; win.params.tab = tab; }
+      renderSettingsTab(winId, tab);
+    } finally {
+      suppressRecord = false;
+    }
+    updateButtons(winId);
+    return true;
+  }
+
+  try {
+    const origTab = renderSettingsTab;
+    renderSettingsTab = function (winId, tab, focusApp) {
+      const r = origTab(winId, tab, focusApp);
+      record(winId, tab);
+      updateButtons(winId);
+      return r;
+    };
+  } catch (e) {}
+  try {
+    const origContent = renderWindowContent;
+    renderWindowContent = function (winObj) {
+      const r = origContent(winObj);
+      if (winObj && winObj.appId === 'settings') updateButtons(winObj.winId);
+      return r;
+    };
+  } catch (e) {}
+
+  window.__v1551nav = {
+    back: winId => go(winId, -1),
+    forward: winId => go(winId, 1),
+    history: winId => {
+      const h = hist(winId);
+      return { stack: h.stack.slice(), index: h.index };
+    },
+    updateButtons
   };
 })();
 
