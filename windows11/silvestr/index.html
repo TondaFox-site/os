@@ -345,12 +345,15 @@
       body.controls-hidden #toggleControls svg { transform: rotate(180deg); }
       .hint {
         margin: 0;
+        max-width: 92vw;
+        text-align: center;
         font-size: 12.5px;
         letter-spacing: .06em;
         color: rgba(226, 232, 255, .55);
         text-shadow: 0 1px 8px rgba(0, 0, 0, .8);
       }
       @media (max-height: 560px) { .hint { display: none; } }
+      body.wake-unsupported .hint { display: block; }
       .buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
       button {
         display: inline-flex;
@@ -381,8 +384,23 @@
       }
       button:active { transform: translateY(0) scale(.97); }
       button:focus-visible { outline: 2px solid #ffd982; outline-offset: 3px; }
+      #wakeBtn .wake-dot {
+        width: 9px;
+        height: 9px;
+        flex: none;
+        border-radius: 50%;
+        background: #7ee2a8;
+        box-shadow: 0 0 10px rgba(126, 226, 168, .9);
+      }
+      #wakeBtn[aria-pressed="false"] { opacity: .68; }
+      #wakeBtn[aria-pressed="false"] .wake-dot {
+        background: rgba(226, 232, 255, .45);
+        box-shadow: none;
+      }
+      #wakeBtn:disabled { cursor: default; opacity: .55; }
+      #wakeBtn:disabled:hover { transform: none; }
       @media (max-width: 560px) {
-        .buttons { gap: 9px; flex-wrap: nowrap; }
+        .buttons { gap: 9px; flex-wrap: wrap; }
         button { padding: 11px 15px; font-size: 13.5px; gap: 7px; white-space: nowrap; }
         button svg { width: 16px; height: 16px; }
       }
@@ -463,7 +481,7 @@
     </main>
 
     <div class="controls">
-      <p class="hint">Pohyb myši nechává zlaté třpytky · kliknutí i mezerník vypustí rachejtli.</p>
+      <p class="hint" id="hintText">Pohyb myši nechává zlaté třpytky · kliknutí i mezerník vypustí rachejtli.</p>
       <div class="buttons">
         <button id="fireBtn" type="button" title="Okamžitý ohňostroj na zkoušku">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
@@ -477,6 +495,10 @@
             <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
           </svg>
           <span id="fsLabel">Celá obrazovka</span>
+        </button>
+        <button id="wakeBtn" type="button" title="Vypnout udržování zapnuté obrazovky" aria-pressed="true">
+          <span class="wake-dot" aria-hidden="true"></span>
+          <span id="wakeLabel">Obrazovka zůstane zapnutá</span>
         </button>
       </div>
     </div>
@@ -1234,6 +1256,106 @@
           toggleBtn.title = hidden ? "Zobrazit možnosti" : "Skrýt možnosti";
         });
 
+        /* ---------- Screen Wake Lock: obrazovka tabletu nemá zhasnout ---------- */
+        var wakeBtn = document.getElementById("wakeBtn");
+        var wakeLabel = document.getElementById("wakeLabel");
+        var hintText = document.getElementById("hintText");
+        var wakeSupported = !!(
+          navigator.wakeLock &&
+          typeof navigator.wakeLock.request === "function"
+        );
+        var wakeWanted = true;
+        var wakeLock = null;
+        var wakeRequesting = false;
+
+        function updateWakeUI() {
+          if (!wakeSupported) {
+            wakeBtn.disabled = true;
+            wakeBtn.setAttribute("aria-pressed", "false");
+            wakeBtn.title = "Tento prohlížeč neumí podržet obrazovku zapnutou";
+            wakeLabel.textContent = "Obrazovka může zhasnout";
+            return;
+          }
+          wakeBtn.disabled = false;
+          wakeBtn.setAttribute("aria-pressed", wakeWanted ? "true" : "false");
+          wakeBtn.title = wakeWanted
+            ? "Vypnout udržování zapnuté obrazovky"
+            : "Zapnout udržování zapnuté obrazovky";
+          wakeLabel.textContent = wakeWanted
+            ? "Obrazovka zůstane zapnutá"
+            : "Obrazovka může zhasnout";
+        }
+
+        function requestWakeLock() {
+          if (!wakeSupported || !wakeWanted || wakeLock || wakeRequesting || document.hidden) {
+            return;
+          }
+          wakeRequesting = true;
+          var request;
+          try {
+            request = navigator.wakeLock.request("screen");
+          } catch (e) {
+            wakeRequesting = false;
+            updateWakeUI();
+            return;
+          }
+          Promise.resolve(request).then(function (sentinel) {
+            wakeRequesting = false;
+            if (!sentinel) { updateWakeUI(); return; }
+            if (!wakeWanted) {
+              try {
+                var released = sentinel.release();
+                if (released && released.catch) released.catch(function () {});
+              } catch (e) {}
+              updateWakeUI();
+              return;
+            }
+            wakeLock = sentinel;
+            if (typeof sentinel.addEventListener === "function") {
+              sentinel.addEventListener("release", function () {
+                if (wakeLock === sentinel) wakeLock = null;
+                updateWakeUI();
+              });
+            }
+            updateWakeUI();
+          }).catch(function () {
+            // Některé prohlížeče zámek bez dotyku odmítnou; další dotyk to zkusí znovu.
+            wakeRequesting = false;
+            wakeLock = null;
+            updateWakeUI();
+          });
+        }
+
+        function releaseWakeLock() {
+          var sentinel = wakeLock;
+          wakeLock = null;
+          if (sentinel) {
+            try {
+              var released = sentinel.release();
+              if (released && released.catch) released.catch(function () {});
+            } catch (e) {}
+          }
+          updateWakeUI();
+        }
+
+        if (!wakeSupported) {
+          body.classList.add("wake-unsupported");
+          hintText.textContent += " Tento prohlížeč neumí podržet obrazovku zapnutou, prodluž v nastavení tabletu čas zhasnutí obrazovky.";
+        }
+        updateWakeUI();
+        requestWakeLock();
+
+        wakeBtn.addEventListener("click", function () {
+          if (!wakeSupported) return;
+          wakeWanted = !wakeWanted;
+          if (wakeWanted) {
+            updateWakeUI();
+            requestWakeLock();
+          } else {
+            releaseWakeLock();
+          }
+        });
+
         var fsBtn = document.getElementById("fsBtn");
         var fsLabel = document.getElementById("fsLabel");
         function syncFsLabel() {
@@ -1272,11 +1394,13 @@
 
         // Kliknutí / ťuknutí kamkoliv mimo tlačítka vypustí rachejtli k danému místu
         document.addEventListener("pointerdown", function (ev) {
+          requestWakeLock();
           spawnSparkles(ev.clientX, ev.clientY, 8);
           if (ev.target.closest && ev.target.closest("button")) return;
           launchRocket(ev.clientX, ev.clientY, 1.05);
         });
         document.addEventListener("keydown", function (ev) {
+          requestWakeLock();
           if (ev.code === "Space" && !ev.repeat && !(ev.target.closest && ev.target.closest("button"))) {
             ev.preventDefault();
             salvo(5, 700, 1);
@@ -1290,6 +1414,7 @@
           if (!document.hidden) {
             prevT = performance.now();
             updateClock(Date.now());
+            requestWakeLock();
           }
         });
       })();
