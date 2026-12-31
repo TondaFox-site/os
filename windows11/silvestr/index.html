@@ -404,6 +404,95 @@
         button { padding: 11px 15px; font-size: 13.5px; gap: 7px; white-space: nowrap; }
         button svg { width: 16px; height: 16px; }
       }
+
+      /* ---------- Nastavení: panel uprostřed, rozmazané pozadí ---------- */
+      .settings-backdrop {
+        position: fixed; inset: 0; z-index: 20;
+        display: flex; align-items: center; justify-content: center;
+        padding: 18px;
+        background: rgba(4, 6, 24, .45);
+        backdrop-filter: blur(14px) saturate(1.2);
+        -webkit-backdrop-filter: blur(14px) saturate(1.2);
+        opacity: 0; visibility: hidden;
+        transition: opacity .3s ease, visibility .3s;
+      }
+      .settings-backdrop.open { opacity: 1; visibility: visible; }
+      .settings-panel {
+        width: min(540px, 94vw);
+        max-height: min(88vh, 760px);
+        overflow-y: auto;
+        border-radius: 22px;
+        border: 1px solid rgba(255, 214, 130, .35);
+        background: linear-gradient(180deg, rgba(30, 32, 72, .92), rgba(12, 14, 42, .94));
+        box-shadow: 0 24px 70px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.14);
+        color: #f3ecd9;
+        padding: 20px 22px 22px;
+        transform: translateY(14px) scale(.98);
+        transition: transform .3s cubic-bezier(.22,1,.36,1);
+      }
+      .settings-backdrop.open .settings-panel { transform: none; }
+      .settings-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+      .settings-head h2 { margin: 0; font-size: 21px; font-weight: 650; letter-spacing: .02em; color: #ffeec4; }
+      #settingsClose {
+        width: 38px; height: 38px; min-height: 38px; padding: 0;
+        justify-content: center; border-radius: 50%; font-size: 17px; line-height: 1;
+      }
+      .settings-section { padding: 14px 0 4px; border-top: 1px solid rgba(255,214,130,.16); }
+      .settings-section:first-of-type { border-top: none; }
+      .settings-section h3 { margin: 0 0 10px; font-size: 15px; color: #ffd982; letter-spacing: .04em; }
+      .setting-row {
+        display: flex; align-items: center; justify-content: space-between; gap: 16px;
+        padding: 8px 0; font-size: 15px;
+      }
+      .setting-row .desc { display: block; margin-top: 2px; font-size: 12.5px; color: rgba(233,220,188,.65); }
+      .switch { position: relative; flex: none; width: 52px; height: 30px; }
+      .switch input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+      .switch .track {
+        position: absolute; inset: 0; border-radius: 999px; pointer-events: none;
+        background: rgba(226,232,255,.22); border: 1px solid rgba(255,214,130,.3);
+        transition: background .2s ease;
+      }
+      .switch .track::after {
+        content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px;
+        border-radius: 50%; background: #e8e4d8; transition: transform .2s ease, background .2s ease;
+      }
+      .switch input:checked + .track { background: rgba(246,196,83,.75); }
+      .switch input:checked + .track::after { transform: translateX(22px); background: #fff7df; }
+      .switch input:focus-visible + .track { outline: 2px solid #ffd982; outline-offset: 2px; }
+      .switch input:disabled { cursor: default; }
+      .switch input:disabled + .track { opacity: .45; }
+      .sound-controls { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; padding: 6px 0 10px; }
+      .sound-controls select {
+        flex: 1 1 190px; min-height: 44px; padding: 10px 12px; border-radius: 12px;
+        border: 1px solid rgba(255,214,130,.38); background: rgba(10,12,38,.75);
+        color: #ffeec4; font: inherit; font-size: 14.5px; cursor: pointer;
+      }
+      .sound-controls select:focus-visible { outline: 2px solid #ffd982; outline-offset: 2px; }
+      .sound-controls button { min-height: 44px; padding: 10px 16px; font-size: 14px; }
+      .volume-row {
+        display: grid; grid-template-columns: minmax(118px, 1fr) minmax(130px, 1.4fr) 48px;
+        align-items: center; gap: 12px; padding: 7px 0; font-size: 14.5px;
+      }
+      .volume-row output { text-align: right; color: #ffeec4; font-variant-numeric: tabular-nums; }
+      .volume-row input[type="range"] {
+        width: 100%; accent-color: #f6c453; cursor: pointer; min-height: 32px;
+      }
+      .volume-row input[type="range"]:focus-visible { outline: 2px solid #ffd982; outline-offset: 3px; }
+      .file-label {
+        display: inline-flex; align-items: center; min-height: 44px; padding: 10px 16px;
+        border-radius: 999px; border: 1px dashed rgba(255,214,130,.55);
+        color: #ffeec4; font-size: 14px; font-weight: 550; cursor: pointer;
+        background: rgba(10,12,38,.45);
+      }
+      .file-label:hover { border-color: rgba(255,214,130,.9); background: rgba(46,34,10,.55); }
+      .file-label input { display: none; }
+      .settings-note { margin: 4px 0 8px; font-size: 12.5px; line-height: 1.5; color: rgba(233,220,188,.68); }
+      .settings-status { margin: 2px 0 8px; font-size: 13px; color: #a7e8c0; min-height: 1.2em; }
+      @media (max-width: 560px) {
+        .settings-panel { padding: 16px 16px 18px; }
+        .sound-controls button, .file-label { flex: 1 1 auto; justify-content: center; }
+      }
+
       #toast {
         position: fixed;
         left: 50%;
@@ -496,6 +585,13 @@
           </svg>
           <span id="fsLabel">Celá obrazovka</span>
         </button>
+        <button id="settingsBtn" type="button" title="Otevřít nastavení" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3.2" />
+            <path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1" />
+          </svg>
+          Nastavení
+        </button>
         <button id="wakeBtn" type="button" title="Vypnout udržování zapnuté obrazovky" aria-pressed="true">
           <span class="wake-dot" aria-hidden="true"></span>
           <span id="wakeLabel">Obrazovka zůstane zapnutá</span>
@@ -507,6 +603,150 @@
         <path d="M5 9l7 7 7-7" />
       </svg>
     </button>
+
+    <div class="settings-backdrop" id="settingsBackdrop" aria-hidden="true">
+      <div class="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+        <div class="settings-head">
+          <h2 id="settingsTitle">Nastavení</h2>
+          <button id="settingsClose" type="button" title="Zavřít nastavení" aria-label="Zavřít nastavení">✕</button>
+        </div>
+
+        <div class="settings-section">
+          <h3>Zvuky ze složky audio na GitHubu</h3>
+          <p class="settings-note">Zvuky nahrané na GitHubu do složky <strong>windows11/silvestr/audio</strong> (mp3, wav, ogg, m4a) si tu můžeš vybrat u ohňostrojů, zvuku o půlnoci i zvuku odpočtu, bez dalšího importování. Vybraný zvuk zůstane nastavený i po obnovení stránky.</p>
+          <div class="sound-controls">
+            <button id="audioRefresh" type="button">Obnovit seznam zvuků</button>
+          </div>
+          <p class="settings-status" id="audioListStatus">Seznam zvuků ze složky audio se načítá…</p>
+        </div>
+
+        <div class="settings-section">
+          <h3>Obrazovka</h3>
+          <label class="setting-row">
+            <span>Nechat obrazovku zapnutou
+              <span class="desc">Tablet při časovači nezhasne.</span>
+            </span>
+            <span class="switch"><input type="checkbox" id="setWake"><span class="track"></span></span>
+          </label>
+          <p class="settings-note" id="wakeNote" hidden>Tento prohlížeč neumí podržet obrazovku zapnutou. Prodlouž prosím v nastavení tabletu čas zhasnutí obrazovky.</p>
+        </div>
+
+        <div class="settings-section">
+          <h3>Hlasitost</h3>
+          <label class="volume-row">
+            <span>Celková hlasitost</span>
+            <input type="range" id="masterVolume" min="0" max="100" step="1" aria-label="Celková hlasitost">
+            <output id="masterVolumeValue" for="masterVolume">90 %</output>
+          </label>
+          <label class="volume-row">
+            <span>Ohňostroje</span>
+            <input type="range" id="fireVolume" min="0" max="100" step="1" aria-label="Hlasitost ohňostrojů">
+            <output id="fireVolumeValue" for="fireVolume">80 %</output>
+          </label>
+          <label class="volume-row">
+            <span>Zvuk o půlnoci</span>
+            <input type="range" id="midnightVolume" min="0" max="100" step="1" aria-label="Hlasitost zvuku o půlnoci">
+            <output id="midnightVolumeValue" for="midnightVolume">90 %</output>
+          </label>
+          <label class="volume-row">
+            <span>Zvuk odpočtu</span>
+            <input type="range" id="countdownVolume" min="0" max="100" step="1" aria-label="Hlasitost zvuku odpočtu">
+            <output id="countdownVolumeValue" for="countdownVolume">80 %</output>
+          </label>
+          <p class="settings-note">Ukázky i skutečné zvuky hrají hlasitostí, kterou tu nastavíš. Celková hlasitost ovlivňuje všechny zvuky najednou.</p>
+        </div>
+
+        <div class="settings-section">
+          <h3>Zvuky ohňostroje</h3>
+          <label class="setting-row">
+            <span>Ohňostroje dělají zvuk
+              <span class="desc">Zvuk při každém výbuchu rachejtle.</span>
+            </span>
+            <span class="switch"><input type="checkbox" id="setFireSound"><span class="track"></span></span>
+          </label>
+          <div class="sound-controls">
+            <select id="fireSoundType" aria-label="Zvuk ohňostroje">
+              <option value="classic">Klasický výbuch</option>
+              <option value="crackle">Praskání</option>
+              <option value="deep">Hluboký dunivý</option>
+              <option value="soft">Jemný</option>
+              <option value="custom">Vlastní zvuk ze souboru</option>
+              <optgroup label="Složka audio na GitHubu" id="fireAudioGroup"></optgroup>
+            </select>
+            <button id="fireSoundPreview" type="button">Přehrát ukázku</button>
+            <label class="file-label">Importovat zvuk
+              <input type="file" id="fireSoundFile" accept="audio/*">
+            </label>
+          </div>
+          <p class="settings-status" id="fireSoundStatus"></p>
+        </div>
+
+        <div class="settings-section">
+          <h3>Zvuk o půlnoci</h3>
+          <label class="setting-row">
+            <span>O půlnoci odehrát zvuk
+              <span class="desc">Přesně v 0:00, při začátku nového roku.</span>
+            </span>
+            <span class="switch"><input type="checkbox" id="setMidnightSound"><span class="track"></span></span>
+          </label>
+          <div class="sound-controls">
+            <select id="midnightSoundType" aria-label="Zvuk o půlnoci">
+              <option value="bells">Zvony</option>
+              <option value="fanfare">Fanfára</option>
+              <option value="salvo">Ohňostrojová salva</option>
+              <option value="beeps">Pípnutí v posledních 10 sekundách</option>
+              <option value="custom">Vlastní zvuk ze souboru</option>
+              <optgroup label="Složka audio na GitHubu" id="midnightAudioGroup"></optgroup>
+            </select>
+            <button id="midnightSoundPreview" type="button">Přehrát ukázku</button>
+            <label class="file-label">Importovat zvuk
+              <input type="file" id="midnightSoundFile" accept="audio/*">
+            </label>
+          </div>
+          <label class="volume-row">
+            <span>Počet opakování o půlnoci</span>
+            <input type="range" id="midnightRepeats" min="1" max="10" step="1" aria-label="Počet opakování zvuku o půlnoci">
+            <output id="midnightRepeatsValue" for="midnightRepeats">1×</output>
+          </label>
+          <p class="settings-note">Zvolený zvuk se přesně o půlnoci přehraje tolikrát za sebou. Platí i pro vlastní importovaný zvuk. Ukázka přehraje zvuk jen jednou.</p>
+          <p class="settings-status" id="midnightSoundStatus"></p>
+        </div>
+
+        <div class="settings-section">
+          <h3>Zvuk odpočtu</h3>
+          <label class="setting-row">
+            <span>Zvuk odpočtu zapnutý
+              <span class="desc">Krátký zvuk se opakuje podle zvoleného režimu a o půlnoci zazní delší tón.</span>
+            </span>
+            <span class="switch"><input type="checkbox" id="setCountdownSound"><span class="track"></span></span>
+          </label>
+          <div class="sound-controls">
+            <select id="countdownSoundType" aria-label="Zvuk odpočtu">
+              <option value="beep">Pípnutí</option>
+              <option value="tick">Tiknutí</option>
+              <option value="bell">Zvonek</option>
+              <option value="drum">Buben</option>
+              <option value="custom">Vlastní zvuk ze souboru</option>
+              <optgroup label="Složka audio na GitHubu" id="countdownAudioGroup"></optgroup>
+            </select>
+            <button id="countdownSoundPreview" type="button">Přehrát ukázku</button>
+            <label class="file-label">Importovat zvuk
+              <input type="file" id="countdownSoundFile" accept="audio/*">
+            </label>
+          </div>
+          <div class="sound-controls">
+            <select id="countdownMode" aria-label="Jak často se zvuk odpočtu opakuje">
+              <option value="final10">Jen posledních 10 sekund — každou vteřinu</option>
+              <option value="minuteAndFinal">Každou minutu během odpočtu + každou vteřinu v posledních 10 sekundách</option>
+              <option value="minuteOnly">Jen každou minutu během odpočtu</option>
+            </select>
+          </div>
+          <p class="settings-note">„Každou minutu“ znamená vždy, když zbývající čas klesne na celou minutu, například 59:00, 58:00 a tak dál. Když máš zároveň u zvuku o půlnoci vybrané „Pípnutí v posledních 10 sekundách“, může v posledních sekundách znít obojí.</p>
+          <p class="settings-status" id="countdownSoundStatus"></p>
+          <p class="settings-note">Importované zvuky se ukládají jen do paměti této stránky. Po obnovení stránky je potřeba je vybrat znovu. Zvuky vybrané ze složky audio na GitHubu i ostatní nastavení se ukládají a po obnovení stránky zůstanou nastavené. Zvuk se odemkne prvním dotykem nebo kliknutím na stránku, tak před půlnocí jednou ťukni.</p>
+        </div>
+      </div>
+    </div>
     <div id="toast" role="status"></div>
 
     <script>
@@ -731,6 +971,7 @@
           }
           // Jasné jádro výbuchu
           shockwaves.push({ x: x, y: y, r: 4, maxR: 46 * power, alpha: 0.5, hue: hue, width: 2.2 });
+          playFireworkSound(power);
         }
 
         function burstConfetti(n) {
@@ -909,6 +1150,8 @@
               flashEl.style.transition = "opacity 1.6s ease-out";
               flashEl.style.opacity = "0";
             });
+            playMidnightSound();
+            playCountdownMidnightTone();
             salvo(30, 5200, 1.35);
             burstConfetti(240);
             var c = stageCenter();
@@ -941,6 +1184,7 @@
           }
 
           var totalSec = Math.ceil(diff / 1000);
+          maybeCountdownTick(totalSec);
           var inLastMinute = diff <= 60000;
           var inFinalTen = diff <= 10000;
 
@@ -991,6 +1235,7 @@
               finalNum.textContent = num;
               var c = stageCenter();
               shockwaves.push({ x: c.x, y: c.y, r: c.r * 0.42, maxR: c.r * 1.28, alpha: 0.75, hue: 45, width: 2.6 });
+              maybeFinalBeep(num);
               if (num <= 5) launchRocket(rand(W * 0.12, W * 0.88), rand(H * 0.14, H * 0.34), 0.95);
             }
             // Pulz přesně po každém tiknutí vteřiny
@@ -1256,6 +1501,594 @@
           toggleBtn.title = hidden ? "Zobrazit možnosti" : "Skrýt možnosti";
         });
 
+
+        /* ---------- Nastavení a zvuky (WebAudio, bez externích souborů) ---------- */
+        var SETTINGS_KEY = "silvestr2027SettingsV1";
+        var settings = {
+          wake: true,
+          masterVolume: 90, fireVolume: 80, midnightVolume: 90, countdownVolume: 80,
+          fireSound: true, fireSoundType: "classic",
+          midnightSound: true, midnightSoundType: "bells", midnightRepeats: 1,
+          countdownSound: true, countdownSoundType: "beep", countdownMode: "final10"
+        };
+        try {
+          var savedSettings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "null");
+          if (savedSettings && typeof savedSettings === "object") {
+            for (var sk in settings) {
+              if (Object.prototype.hasOwnProperty.call(savedSettings, sk)) settings[sk] = savedSettings[sk];
+            }
+          }
+        } catch (e) {}
+        function clampVolume(value, fallback) {
+          var n = Number(value);
+          if (!isFinite(n)) return fallback;
+          return Math.max(0, Math.min(100, Math.round(n)));
+        }
+        settings.masterVolume = clampVolume(settings.masterVolume, 90);
+        settings.fireVolume = clampVolume(settings.fireVolume, 80);
+        settings.midnightVolume = clampVolume(settings.midnightVolume, 90);
+        settings.countdownVolume = clampVolume(settings.countdownVolume, 80);
+        function isGithubSoundType(v) {
+          return typeof v === "string" && v.indexOf("github:") === 0 &&
+            /^[A-Za-z0-9._+()\- ]+\.(mp3|wav|ogg|m4a)$/i.test(v.slice(7));
+        }
+        if (["classic", "crackle", "deep", "soft", "custom"].indexOf(settings.fireSoundType) < 0 && !isGithubSoundType(settings.fireSoundType)) settings.fireSoundType = "classic";
+        if (["bells", "fanfare", "salvo", "beeps", "custom"].indexOf(settings.midnightSoundType) < 0 && !isGithubSoundType(settings.midnightSoundType)) settings.midnightSoundType = "bells";
+        if (["beep", "tick", "bell", "drum", "custom"].indexOf(settings.countdownSoundType) < 0 && !isGithubSoundType(settings.countdownSoundType)) settings.countdownSoundType = "beep";
+        if (["final10", "minuteAndFinal", "minuteOnly"].indexOf(settings.countdownMode) < 0) settings.countdownMode = "final10";
+        settings.midnightRepeats = Math.max(1, Math.min(10, Math.round(Number(settings.midnightRepeats)) || 1));
+        function saveSettings() {
+          try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {}
+        }
+
+        var settingsBackdrop = document.getElementById("settingsBackdrop");
+        var setWakeEl = document.getElementById("setWake");
+        var setFireSoundEl = document.getElementById("setFireSound");
+        var fireSoundTypeEl = document.getElementById("fireSoundType");
+        var fireSoundStatusEl = document.getElementById("fireSoundStatus");
+        var setMidnightSoundEl = document.getElementById("setMidnightSound");
+        var midnightSoundTypeEl = document.getElementById("midnightSoundType");
+        var midnightSoundStatusEl = document.getElementById("midnightSoundStatus");
+        var midnightRepeatsEl = document.getElementById("midnightRepeats");
+        var midnightRepeatsValueEl = document.getElementById("midnightRepeatsValue");
+        var setCountdownSoundEl = document.getElementById("setCountdownSound");
+        var countdownSoundTypeEl = document.getElementById("countdownSoundType");
+        var countdownModeEl = document.getElementById("countdownMode");
+        var countdownSoundStatusEl = document.getElementById("countdownSoundStatus");
+        var volumeEls = {
+          masterVolume: document.getElementById("masterVolume"),
+          fireVolume: document.getElementById("fireVolume"),
+          midnightVolume: document.getElementById("midnightVolume"),
+          countdownVolume: document.getElementById("countdownVolume")
+        };
+        var volumeValueEls = {
+          masterVolume: document.getElementById("masterVolumeValue"),
+          fireVolume: document.getElementById("fireVolumeValue"),
+          midnightVolume: document.getElementById("midnightVolumeValue"),
+          countdownVolume: document.getElementById("countdownVolumeValue")
+        };
+
+        var audioCtx = null, masterGain = null, noiseBuffer = null;
+        var fireGain = null, midnightGain = null, countdownGain = null;
+        var customBuffers = { fire: null, midnight: null, countdown: null };
+        var customNames = { fire: "", midnight: "", countdown: "" };
+        /* Zvuky ze složky audio na GitHubu (windows11/silvestr/audio) */
+        var AUDIO_API_URL = "https://api.github.com/repos/tondafox-site/os/contents/windows11/silvestr/audio";
+        var AUDIO_PAGES_BASE = "https://tondafox-site.github.io/os/windows11/silvestr/audio/";
+        var audioFiles = [];
+        var audioListLoaded = false;
+        var audioListError = false;
+        var githubBuffers = {};
+        var githubLoading = {};
+        function githubSoundName(type) {
+          return isGithubSoundType(type) ? type.slice(7) : "";
+        }
+        function audioFileUrl(name) {
+          var encoded = encodeURIComponent(name);
+          try {
+            if (/\/windows11\/silvestr\//.test(window.location.pathname)) return "audio/" + encoded;
+          } catch (e) {}
+          return AUDIO_PAGES_BASE + encoded;
+        }
+        function loadGithubSound(name) {
+          if (!name) return Promise.reject(new Error("no name"));
+          if (githubBuffers[name]) return Promise.resolve(githubBuffers[name]);
+          if (githubLoading[name]) return githubLoading[name];
+          if (!ensureAudio()) return Promise.reject(new Error("no audio"));
+          githubLoading[name] = fetch(audioFileUrl(name)).then(function (res) {
+            if (!res.ok) throw new Error("http " + res.status);
+            return res.arrayBuffer();
+          }).then(function (buf) {
+            return audioCtx.decodeAudioData(buf);
+          }).then(function (decoded) {
+            githubBuffers[name] = decoded;
+            delete githubLoading[name];
+            refreshSoundStatus();
+            return decoded;
+          }).catch(function (err) {
+            delete githubLoading[name];
+            throw err;
+          });
+          return githubLoading[name];
+        }
+        function playGithubSound(name, gainPeak, destination, fallback) {
+          if (githubBuffers[name]) {
+            if (ensureAudio()) playBuffer(githubBuffers[name], gainPeak, null, destination);
+            return;
+          }
+          loadGithubSound(name).then(function (decoded) {
+            if (ensureAudio()) playBuffer(decoded, gainPeak, null, destination);
+          }).catch(function () {
+            if (fallback) fallback();
+          });
+        }
+        function preloadSelectedGithubSounds() {
+          [settings.fireSoundType, settings.midnightSoundType, settings.countdownSoundType].forEach(function (type) {
+            var name = githubSoundName(type);
+            if (name) loadGithubSound(name).catch(function () {});
+          });
+        }
+        function populateAudioGroups() {
+          var groups = [
+            { el: document.getElementById("fireAudioGroup"), selected: settings.fireSoundType },
+            { el: document.getElementById("midnightAudioGroup"), selected: settings.midnightSoundType },
+            { el: document.getElementById("countdownAudioGroup"), selected: settings.countdownSoundType }
+          ];
+          groups.forEach(function (g) {
+            if (!g.el) return;
+            var names = audioFiles.slice();
+            var selName = githubSoundName(g.selected);
+            if (selName && names.indexOf(selName) < 0) names.push(selName);
+            g.el.innerHTML = "";
+            names.forEach(function (name) {
+              var opt = document.createElement("option");
+              opt.value = "github:" + name;
+              opt.textContent = name;
+              g.el.appendChild(opt);
+            });
+          });
+          var statusEl = document.getElementById("audioListStatus");
+          if (statusEl) {
+            if (audioListError) {
+              statusEl.textContent = "Seznam zvuků ze složky audio se nepodařilo načíst (možná jsi offline). Vestavěné zvuky i import ze souboru fungují dál.";
+            } else if (audioListLoaded && audioFiles.length === 0) {
+              statusEl.textContent = "Ve složce audio na GitHubu zatím nejsou žádné zvuky. Nahraj tam mp3, wav, ogg nebo m4a a pak obnov seznam.";
+            } else if (audioListLoaded) {
+              statusEl.textContent = "Ve složce audio je " + audioFiles.length + (audioFiles.length === 1 ? " zvuk" : audioFiles.length < 5 ? " zvuky" : " zvuků") + " k výběru u každého zvuku níže.";
+            } else {
+              statusEl.textContent = "Seznam zvuků ze složky audio se načítá…";
+            }
+          }
+        }
+        function refreshAudioList() {
+          audioListError = false;
+          populateAudioGroups();
+          return fetch(AUDIO_API_URL, { headers: { "Accept": "application/vnd.github+json" } }).then(function (res) {
+            if (!res.ok) throw new Error("http " + res.status);
+            return res.json();
+          }).then(function (items) {
+            audioFiles = (Array.isArray(items) ? items : []).filter(function (item) {
+              return item && item.type === "file" && /\.(mp3|wav|ogg|m4a)$/i.test(item.name || "");
+            }).map(function (item) { return item.name; }).sort(function (a, b) {
+              return a.localeCompare(b, "cs");
+            });
+            audioListLoaded = true;
+            audioListError = false;
+            populateAudioGroups();
+            syncSettingsUI();
+            preloadSelectedGithubSounds();
+          }).catch(function () {
+            audioListLoaded = false;
+            audioListError = true;
+            populateAudioGroups();
+            syncSettingsUI();
+          });
+        }
+        var lastBoomAt = 0, activeBooms = 0;
+
+        function applyVolumes() {
+          if (!audioCtx || !masterGain) return;
+          masterGain.gain.value = settings.masterVolume / 100;
+          if (fireGain) fireGain.gain.value = settings.fireVolume / 100;
+          if (midnightGain) midnightGain.gain.value = settings.midnightVolume / 100;
+          if (countdownGain) countdownGain.gain.value = settings.countdownVolume / 100;
+        }
+
+        function ensureAudio() {
+          try {
+            if (!audioCtx) {
+              var AC = window.AudioContext || window.webkitAudioContext;
+              if (!AC) return null;
+              audioCtx = new AC();
+              masterGain = audioCtx.createGain();
+              masterGain.connect(audioCtx.destination);
+              fireGain = audioCtx.createGain();
+              midnightGain = audioCtx.createGain();
+              countdownGain = audioCtx.createGain();
+              fireGain.connect(masterGain);
+              midnightGain.connect(masterGain);
+              countdownGain.connect(masterGain);
+              applyVolumes();
+              var len = audioCtx.sampleRate * 2;
+              noiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+              var data = noiseBuffer.getChannelData(0);
+              for (var i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+            }
+            if (audioCtx.state === "suspended") {
+              var resumed = audioCtx.resume();
+              if (resumed && resumed.catch) resumed.catch(function () {});
+            }
+            return audioCtx;
+          } catch (e) { return null; }
+        }
+
+        function noiseBurst(at, dur, filterType, freqFrom, freqTo, gainPeak, q, destination) {
+          var src = audioCtx.createBufferSource();
+          src.buffer = noiseBuffer;
+          src.loop = true;
+          var filter = audioCtx.createBiquadFilter();
+          filter.type = filterType;
+          filter.Q.value = q || 0.7;
+          filter.frequency.setValueAtTime(freqFrom, at);
+          filter.frequency.exponentialRampToValueAtTime(Math.max(30, freqTo), at + dur);
+          var gain = audioCtx.createGain();
+          gain.gain.setValueAtTime(0.0001, at);
+          gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, gainPeak), at + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+          src.connect(filter); filter.connect(gain); gain.connect(destination || fireGain || masterGain);
+          src.start(at, Math.random() * 1.5);
+          src.stop(at + dur + 0.05);
+        }
+        function tone(at, dur, type, freqFrom, freqTo, gainPeak, destination) {
+          var osc = audioCtx.createOscillator();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freqFrom, at);
+          if (freqTo && freqTo !== freqFrom) osc.frequency.exponentialRampToValueAtTime(freqTo, at + dur);
+          var gain = audioCtx.createGain();
+          gain.gain.setValueAtTime(0.0001, at);
+          gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, gainPeak), at + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+          osc.connect(gain); gain.connect(destination || fireGain || masterGain);
+          osc.start(at); osc.stop(at + dur + 0.05);
+        }
+        function playBuffer(buffer, gainPeak, at, destination) {
+          var src = audioCtx.createBufferSource();
+          src.buffer = buffer;
+          var gain = audioCtx.createGain();
+          gain.gain.value = gainPeak;
+          src.connect(gain); gain.connect(destination || masterGain);
+          src.start(at || audioCtx.currentTime);
+        }
+
+        function boom(type, power, destination) {
+          if (!ensureAudio()) return;
+          var t = audioCtx.currentTime + 0.01;
+          var p = Math.min(1.4, Math.max(0.4, power || 1));
+          if (type === "crackle") {
+            noiseBurst(t, 0.5, "lowpass", 900, 160, 0.35 * p, 0.7, destination);
+            for (var i = 0; i < 16; i++) {
+              noiseBurst(t + 0.06 + Math.random() * 0.85, 0.05, "highpass", 2400, 3200, 0.16 * p, 1.2, destination);
+            }
+          } else if (type === "deep") {
+            tone(t, 1.6, "sine", 68, 30, 0.85 * p, destination);
+            noiseBurst(t, 1.3, "lowpass", 420, 60, 0.55 * p, 0.7, destination);
+          } else if (type === "soft") {
+            noiseBurst(t, 0.8, "lowpass", 650, 140, 0.18 * p, 0.7, destination);
+            tone(t, 0.7, "sine", 120, 70, 0.12 * p, destination);
+          } else { // classic
+            noiseBurst(t, 0.95, "lowpass", 1600, 110, 0.6 * p, 0.7, destination);
+            tone(t, 0.8, "sine", 105, 45, 0.5 * p, destination);
+            for (var j = 0; j < 7; j++) {
+              noiseBurst(t + 0.12 + Math.random() * 0.6, 0.04, "highpass", 2800, 3600, 0.08 * p, 1.2, destination);
+            }
+          }
+        }
+
+        function playFireworkSound(power) {
+          if (!settings.fireSound) return;
+          var now = performance.now();
+          if (now - lastBoomAt < 90 || activeBooms > 6) return;
+          lastBoomAt = now;
+          activeBooms++;
+          setTimeout(function () { activeBooms--; }, 1200);
+          if (githubSoundName(settings.fireSoundType)) {
+            playGithubSound(githubSoundName(settings.fireSoundType), 0.9, fireGain, function () { boom("classic", power, fireGain); });
+          } else if (settings.fireSoundType === "custom" && customBuffers.fire) {
+            if (ensureAudio()) playBuffer(customBuffers.fire, 0.9, null, fireGain);
+          } else if (settings.fireSoundType === "custom") {
+            boom("classic", power, fireGain); // vlastní zvuk po obnovení stránky chybí
+          } else {
+            boom(settings.fireSoundType, power, fireGain);
+          }
+        }
+
+        function bell(at, freq, gainPeak, destination) {
+          var partials = [1, 2.02, 2.74, 3.76, 5.4];
+          var gains = [1, 0.55, 0.32, 0.18, 0.08];
+          for (var i = 0; i < partials.length; i++) {
+            tone(at, 2.6 - i * 0.35, "sine", freq * partials[i], freq * partials[i], gainPeak * gains[i], destination);
+          }
+        }
+        function beep(at, dur, freq, gainPeak, destination) {
+          tone(at, dur, "sine", freq || 880, freq || 880, gainPeak || 0.22, destination);
+        }
+        function playMidnightKind(type) {
+          if (!ensureAudio()) return;
+          var t = audioCtx.currentTime + 0.02;
+          if (githubSoundName(type)) {
+            playGithubSound(githubSoundName(type), 0.95, midnightGain, function () { playMidnightKind("bells"); });
+          } else if (type === "custom" && customBuffers.midnight) {
+            playBuffer(customBuffers.midnight, 0.95, t, midnightGain);
+          } else if (type === "fanfare") {
+            var notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5];
+            for (var i = 0; i < notes.length; i++) {
+              tone(t + i * 0.24, i === notes.length - 1 ? 1.4 : 0.34, "triangle", notes[i], notes[i], 0.32, midnightGain);
+              tone(t + i * 0.24, i === notes.length - 1 ? 1.4 : 0.34, "sawtooth", notes[i] / 2, notes[i] / 2, 0.07, midnightGain);
+            }
+          } else if (type === "salvo") {
+            for (var j = 0; j < 9; j++) {
+              (function (delay, power) {
+                setTimeout(function () { boom(pick(["classic", "deep", "crackle"]), power, midnightGain); }, delay);
+              })(j * 330 + Math.random() * 160, 1.25);
+            }
+          } else if (type === "beeps") {
+            beep(t, 1.1, 1320, 0.3, midnightGain);
+          } else { // bells, i jako záloha za chybějící vlastní zvuk
+            var strikes = [659.25, 523.25, 587.33, 783.99, 1046.5];
+            for (var k = 0; k < strikes.length; k++) bell(t + k * 0.62, strikes[k], 0.3, midnightGain);
+          }
+        }
+        function midnightSoundDurationMs(type) {
+          if (type === "custom" && customBuffers.midnight && customBuffers.midnight.duration) {
+            return Math.max(250, customBuffers.midnight.duration * 1000);
+          }
+          var ghName = githubSoundName(type);
+          if (ghName && githubBuffers[ghName] && githubBuffers[ghName].duration) {
+            return Math.max(250, githubBuffers[ghName].duration * 1000);
+          }
+          if (ghName) return 3000;
+          if (type === "fanfare") return 3000;
+          if (type === "salvo") return 3500;
+          if (type === "beeps") return 1200;
+          return 5200; // zvony, i jako záloha za chybějící vlastní zvuk
+        }
+        function playMidnightSound() {
+          if (!settings.midnightSound) return;
+          var repeats = Math.max(1, Math.min(10, Math.round(Number(settings.midnightRepeats)) || 1));
+          var interval = midnightSoundDurationMs(settings.midnightSoundType) + 350;
+          for (var i = 0; i < repeats; i++) {
+            (function (delay) {
+              if (delay === 0) playMidnightKind(settings.midnightSoundType);
+              else setTimeout(function () { playMidnightKind(settings.midnightSoundType); }, delay);
+            })(i * interval);
+          }
+        }
+        function maybeFinalBeep(num) {
+          if (!settings.midnightSound || settings.midnightSoundType !== "beeps") return;
+          if (!ensureAudio()) return;
+          beep(audioCtx.currentTime + 0.01, num === 1 ? 0.55 : 0.18, num === 1 ? 1174.66 : 880, 0.24, midnightGain);
+        }
+
+        function playCountdownKind(type, longTone) {
+          if (!ensureAudio()) return;
+          var t = audioCtx.currentTime + 0.01;
+          if (githubSoundName(type)) {
+            playGithubSound(githubSoundName(type), 0.95, countdownGain, function () { playCountdownKind("beep", longTone); });
+          } else if (type === "custom" && customBuffers.countdown) {
+            playBuffer(customBuffers.countdown, 0.95, t, countdownGain);
+          } else if (type === "tick") {
+            tone(t, longTone ? 0.45 : 0.055, "square", longTone ? 1560 : 1850, longTone ? 1560 : 1850, longTone ? 0.2 : 0.13, countdownGain);
+            noiseBurst(t, longTone ? 0.3 : 0.045, "highpass", 3200, 4200, longTone ? 0.12 : 0.08, 1.1, countdownGain);
+            if (longTone) tone(t + 0.28, 0.65, "square", 2093, 2093, 0.18, countdownGain);
+          } else if (type === "bell") {
+            bell(t, longTone ? 1046.5 : 1318.5, longTone ? 0.34 : 0.2, countdownGain);
+            if (longTone) bell(t + 0.45, 1568, 0.28, countdownGain);
+          } else if (type === "drum") {
+            tone(t, longTone ? 1.0 : 0.32, "sine", longTone ? 150 : 175, 62, longTone ? 0.62 : 0.42, countdownGain);
+            noiseBurst(t, longTone ? 0.55 : 0.16, "lowpass", 900, 180, longTone ? 0.3 : 0.18, 0.7, countdownGain);
+            if (longTone) {
+              tone(t + 0.38, 0.85, "sine", 132, 55, 0.55, countdownGain);
+              noiseBurst(t + 0.38, 0.45, "lowpass", 800, 150, 0.26, 0.7, countdownGain);
+            }
+          } else { // beep, i jako záloha za chybějící vlastní zvuk
+            beep(t, longTone ? 1.15 : 0.18, longTone ? 1320 : 880, longTone ? 0.32 : 0.24, countdownGain);
+          }
+        }
+        function playCountdownSound(longTone) {
+          if (!settings.countdownSound) return;
+          playCountdownKind(settings.countdownSoundType, !!longTone);
+        }
+        function playCountdownMidnightTone() {
+          playCountdownSound(true);
+        }
+        var lastCountdownTotalSec = null;
+        function maybeCountdownTick(totalSec) {
+          if (lastCountdownTotalSec === null) {
+            lastCountdownTotalSec = totalSec;
+            if (totalSec >= 1 && totalSec <= 10 && settings.countdownMode !== "minuteOnly") {
+              playCountdownSound(false);
+            }
+            return;
+          }
+          if (totalSec === lastCountdownTotalSec) return;
+          var previous = lastCountdownTotalSec;
+          lastCountdownTotalSec = totalSec;
+          var crossedMinute = Math.floor((previous - 1) / 60) > Math.floor((totalSec - 1) / 60);
+          var inFinalTen = totalSec >= 1 && totalSec <= 10;
+          var shouldPlay = false;
+          if (settings.countdownMode === "final10") shouldPlay = inFinalTen;
+          else if (settings.countdownMode === "minuteAndFinal") shouldPlay = crossedMinute || inFinalTen;
+          else if (settings.countdownMode === "minuteOnly") shouldPlay = crossedMinute;
+          if (shouldPlay) playCountdownSound(false);
+        }
+
+        function refreshSoundStatus() {
+          fireSoundStatusEl.textContent =
+            githubSoundName(settings.fireSoundType)
+              ? "Zvuk ze složky audio: " + githubSoundName(settings.fireSoundType)
+              : settings.fireSoundType === "custom"
+              ? (customBuffers.fire ? "Vlastní zvuk: " + customNames.fire
+                                     : "Vlastní zvuk zatím není vybraný, zatím zní klasický výbuch.")
+              : "";
+          midnightSoundStatusEl.textContent =
+            githubSoundName(settings.midnightSoundType)
+              ? "Zvuk ze složky audio: " + githubSoundName(settings.midnightSoundType)
+              : settings.midnightSoundType === "custom"
+              ? (customBuffers.midnight ? "Vlastní zvuk: " + customNames.midnight
+                                         : "Vlastní zvuk zatím není vybraný, zatím zní zvony.")
+              : "";
+          countdownSoundStatusEl.textContent =
+            githubSoundName(settings.countdownSoundType)
+              ? "Zvuk ze složky audio: " + githubSoundName(settings.countdownSoundType)
+              : settings.countdownSoundType === "custom"
+              ? (customBuffers.countdown ? "Vlastní zvuk: " + customNames.countdown
+                                          : "Vlastní zvuk zatím není vybraný, zatím zní pípnutí.")
+              : "";
+        }
+        function syncSettingsUI() {
+          populateAudioGroups();
+          setWakeEl.checked = !!settings.wake;
+          setFireSoundEl.checked = !!settings.fireSound;
+          fireSoundTypeEl.value = settings.fireSoundType;
+          setMidnightSoundEl.checked = !!settings.midnightSound;
+          midnightSoundTypeEl.value = settings.midnightSoundType;
+          midnightRepeatsEl.value = settings.midnightRepeats;
+          midnightRepeatsValueEl.textContent = settings.midnightRepeats + "×";
+          setCountdownSoundEl.checked = !!settings.countdownSound;
+          countdownSoundTypeEl.value = settings.countdownSoundType;
+          countdownModeEl.value = settings.countdownMode;
+          for (var volumeKey in volumeEls) {
+            volumeEls[volumeKey].value = settings[volumeKey];
+            volumeValueEls[volumeKey].textContent = settings[volumeKey] + " %";
+          }
+          applyVolumes();
+          refreshSoundStatus();
+        }
+
+        function openSettings() {
+          syncSettingsUI();
+          settingsBackdrop.classList.add("open");
+          settingsBackdrop.setAttribute("aria-hidden", "false");
+          document.getElementById("settingsClose").focus();
+        }
+        function closeSettings() {
+          settingsBackdrop.classList.remove("open");
+          settingsBackdrop.setAttribute("aria-hidden", "true");
+        }
+        document.getElementById("settingsBtn").addEventListener("click", openSettings);
+        document.getElementById("settingsClose").addEventListener("click", closeSettings);
+        settingsBackdrop.addEventListener("pointerdown", function (ev) {
+          if (ev.target === settingsBackdrop) closeSettings();
+        });
+
+        setFireSoundEl.addEventListener("change", function () {
+          settings.fireSound = setFireSoundEl.checked; saveSettings();
+          if (settings.fireSound) { ensureAudio(); if (githubSoundName(settings.fireSoundType)) playGithubSound(githubSoundName(settings.fireSoundType), 0.9, fireGain, function () { boom("classic", 1, fireGain); }); else boom(settings.fireSoundType === "custom" && !customBuffers.fire ? "classic" : settings.fireSoundType, 1, fireGain); }
+        });
+        fireSoundTypeEl.addEventListener("change", function () {
+          settings.fireSoundType = fireSoundTypeEl.value; saveSettings(); refreshSoundStatus(); preloadSelectedGithubSounds();
+        });
+        setMidnightSoundEl.addEventListener("change", function () {
+          settings.midnightSound = setMidnightSoundEl.checked; saveSettings();
+          if (settings.midnightSound) ensureAudio();
+        });
+        midnightSoundTypeEl.addEventListener("change", function () {
+          settings.midnightSoundType = midnightSoundTypeEl.value; saveSettings(); refreshSoundStatus(); preloadSelectedGithubSounds();
+        });
+        midnightRepeatsEl.addEventListener("input", function () {
+          settings.midnightRepeats = Math.max(1, Math.min(10, Math.round(Number(midnightRepeatsEl.value)) || 1));
+          midnightRepeatsValueEl.textContent = settings.midnightRepeats + "×";
+          saveSettings();
+        });
+        setCountdownSoundEl.addEventListener("change", function () {
+          settings.countdownSound = setCountdownSoundEl.checked; saveSettings();
+          if (settings.countdownSound) playCountdownKind(settings.countdownSoundType, false);
+        });
+        countdownSoundTypeEl.addEventListener("change", function () {
+          settings.countdownSoundType = countdownSoundTypeEl.value; saveSettings(); refreshSoundStatus(); preloadSelectedGithubSounds();
+        });
+        countdownModeEl.addEventListener("change", function () {
+          settings.countdownMode = countdownModeEl.value; saveSettings();
+        });
+        for (var volumeSettingKey in volumeEls) {
+          (function (key) {
+            volumeEls[key].addEventListener("input", function () {
+              settings[key] = clampVolume(volumeEls[key].value, settings[key]);
+              volumeValueEls[key].textContent = settings[key] + " %";
+              saveSettings();
+              if (ensureAudio()) applyVolumes();
+            });
+          })(volumeSettingKey);
+        }
+        document.getElementById("fireSoundPreview").addEventListener("click", function () {
+          if (githubSoundName(settings.fireSoundType)) {
+            playGithubSound(githubSoundName(settings.fireSoundType), 0.9, fireGain, function () { toast("Zvuk ze složky audio se nepodařilo načíst."); });
+          } else if (settings.fireSoundType === "custom" && customBuffers.fire) {
+            if (ensureAudio()) playBuffer(customBuffers.fire, 0.9, null, fireGain);
+          } else if (settings.fireSoundType === "custom") {
+            toast("Nejdřív importuj vlastní zvuk.");
+          } else {
+            boom(settings.fireSoundType, 1.1, fireGain);
+          }
+        });
+        document.getElementById("midnightSoundPreview").addEventListener("click", function () {
+          if (settings.midnightSoundType === "custom" && !customBuffers.midnight) {
+            toast("Nejdřív importuj vlastní zvuk.");
+            return;
+          }
+          if (settings.midnightSoundType === "beeps") {
+            if (!ensureAudio()) return;
+            var t = audioCtx.currentTime + 0.02;
+            beep(t, 0.18, 880, 0.24, midnightGain); beep(t + 0.35, 0.18, 880, 0.24, midnightGain); beep(t + 0.7, 0.7, 1320, 0.28, midnightGain);
+            return;
+          }
+          playMidnightKind(settings.midnightSoundType);
+        });
+
+        document.getElementById("countdownSoundPreview").addEventListener("click", function () {
+          if (settings.countdownSoundType === "custom" && !customBuffers.countdown) {
+            toast("Nejdřív importuj vlastní zvuk.");
+            return;
+          }
+          playCountdownKind(settings.countdownSoundType, false);
+        });
+
+        function importSound(input, kind) {
+          var file = input.files && input.files[0];
+          if (!file) return;
+          if (!ensureAudio()) { toast("Zvuk tu nejde přehrát."); return; }
+          file.arrayBuffer().then(function (buf) {
+            return audioCtx.decodeAudioData(buf);
+          }).then(function (decoded) {
+            customBuffers[kind] = decoded;
+            customNames[kind] = file.name;
+            if (kind === "fire") {
+              settings.fireSoundType = "custom"; settings.fireSound = true;
+            } else if (kind === "countdown") {
+              settings.countdownSoundType = "custom"; settings.countdownSound = true;
+            } else {
+              settings.midnightSoundType = "custom"; settings.midnightSound = true;
+            }
+            saveSettings(); syncSettingsUI();
+            toast("Zvuk „" + file.name + "“ je nastavený.");
+            if (kind === "fire") playBuffer(decoded, 0.9, null, fireGain);
+            else if (kind === "countdown") playBuffer(decoded, 0.95, null, countdownGain);
+            else playBuffer(decoded, 0.95, null, midnightGain);
+          }).catch(function () {
+            toast("Tenhle soubor se nepodařilo načíst jako zvuk.");
+          });
+          input.value = "";
+        }
+        document.getElementById("fireSoundFile").addEventListener("change", function () { importSound(this, "fire"); });
+        document.getElementById("midnightSoundFile").addEventListener("change", function () { importSound(this, "midnight"); });
+        document.getElementById("countdownSoundFile").addEventListener("change", function () { importSound(this, "countdown"); });
+
+        document.getElementById("audioRefresh").addEventListener("click", function () {
+          refreshAudioList();
+        });
+        syncSettingsUI();
+        refreshAudioList();
+
         /* ---------- Screen Wake Lock: obrazovka tabletu nemá zhasnout ---------- */
         var wakeBtn = document.getElementById("wakeBtn");
         var wakeLabel = document.getElementById("wakeLabel");
@@ -1264,11 +2097,14 @@
           navigator.wakeLock &&
           typeof navigator.wakeLock.request === "function"
         );
-        var wakeWanted = true;
+        var wakeWanted = !!settings.wake;
         var wakeLock = null;
         var wakeRequesting = false;
 
         function updateWakeUI() {
+          setWakeEl.checked = wakeWanted;
+          setWakeEl.disabled = !wakeSupported;
+          document.getElementById("wakeNote").hidden = wakeSupported;
           if (!wakeSupported) {
             wakeBtn.disabled = true;
             wakeBtn.setAttribute("aria-pressed", "false");
@@ -1345,9 +2181,17 @@
         updateWakeUI();
         requestWakeLock();
 
+        setWakeEl.addEventListener("change", function () {
+          if (!wakeSupported) return;
+          wakeWanted = setWakeEl.checked;
+          settings.wake = wakeWanted; saveSettings();
+          if (wakeWanted) { updateWakeUI(); requestWakeLock(); }
+          else releaseWakeLock();
+        });
         wakeBtn.addEventListener("click", function () {
           if (!wakeSupported) return;
           wakeWanted = !wakeWanted;
+          settings.wake = wakeWanted; saveSettings();
           if (wakeWanted) {
             updateWakeUI();
             requestWakeLock();
@@ -1395,12 +2239,17 @@
         // Kliknutí / ťuknutí kamkoliv mimo tlačítka vypustí rachejtli k danému místu
         document.addEventListener("pointerdown", function (ev) {
           requestWakeLock();
+          ensureAudio();
+          if (settingsBackdrop.classList.contains("open")) return;
           spawnSparkles(ev.clientX, ev.clientY, 8);
           if (ev.target.closest && ev.target.closest("button")) return;
           launchRocket(ev.clientX, ev.clientY, 1.05);
         });
         document.addEventListener("keydown", function (ev) {
           requestWakeLock();
+          ensureAudio();
+          if (ev.key === "Escape" && settingsBackdrop.classList.contains("open")) { closeSettings(); return; }
+          if (settingsBackdrop.classList.contains("open")) return;
           if (ev.code === "Space" && !ev.repeat && !(ev.target.closest && ev.target.closest("button"))) {
             ev.preventDefault();
             salvo(5, 700, 1);
