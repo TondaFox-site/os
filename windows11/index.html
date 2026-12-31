@@ -7,7 +7,7 @@
 
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Windows 11 Pro (25H2) – v15.6.1</title>
+  <title>Windows 11 Pro (25H2) – v15.7</title>
   <style id="v156-utility-css">
 /* Soběstačné utility CSS v15.6 (náhrada Tailwind Play CDN):
    vzhled aplikací funguje i offline a pro dynamicky vkládaný obsah. */
@@ -23207,7 +23207,7 @@ if (typeof window.githubResolveShareRoute !== 'function') {
   const realOnline = () => { try { return window.__batchE ? window.__batchE.offline.realOnline() : navigator.onLine !== false; } catch (e) { return navigator.onLine !== false; } };
 
   const BG_DEFAULTS = {
-    christmas: { enabled: true, snow: true, lights: true, wallpaper: true, prevWallpaper: null, appliedWallpaper: false, wallpaperInit: false },
+    christmas: { enabled: false, snow: false, lights: false, wallpaper: true, prevWallpaper: null, appliedWallpaper: false, wallpaperInit: false },
     advent: { opened: [] },
     scores: {},
     treeDecor: [],
@@ -40069,6 +40069,2246 @@ const F={taskmgr:'Hledání procesu|Řazení procesů podle CPU/paměti/názvu|O
   setInterval(reconcileUpdateState, 5000);
 
   window.__v1561 = { reconcileUpdateState, validPending, installedVersion, syncPowerItem };
+})();
+
+</script>
+<script>
+/* =====================================================================
+   v15.7 / modul 101: oprava plochy a hlavního panelu (shell).
+   Aditivní modul – připojuje se na konec dokumentu jako další script,
+   běží po všech předchozích modulech. Nic nepřepisuje natvrdo, jen
+   obaluje globální funkce (renderDesktop, renderTaskbar, closeWindow,
+   minimizeWindow, minimizeAllWindows, showSnapPopup) a idempotentně
+   dorovnává DOM v intervalu, jako ostatní dávky.
+
+   Opravuje nálezy z živé prohlídky v15.6.1:
+   1. surové posuvníky pod středovými ikonami hlavního panelu,
+   2. vánoční dekorace přes rozhraní ve výchozím vzhledu,
+   3. nejednotné ikony plochy (Koš, Tento počítač, Nápověda,
+      Clipchamp, Android Studio, WareSoft, Novinky v14),
+   4. nečitelné popisky ikon plochy nad světlou tapetou,
+   5. chybějící zaoblené vyhledávací pole „Hledat“ na panelu,
+   6. procento baterie bez ikony a oříznutý odznak oznámení,
+   7. indikátory běžících aplikací kryté posuvníkem,
+   8. „roztrhaná“ mřížka ikon plochy,
+   9. šipka ↗ v titulkovém pruhu každého okna,
+   10. Snap Layouts popup visící po zavření/minimalizaci okna.
+   ===================================================================== */
+(function () {
+  'use strict';
+  if (window.__v157shell) return;
+
+  var $ = function (id) { return document.getElementById(id); };
+  /* lsGet/lsSet jsou globální funkce simulátoru; záloha pro případ,
+     že by modul běžel v prostředí bez nich (testovací harness). */
+  function lsGetSafe(key, fallback) {
+    try { if (typeof lsGet === 'function') return lsGet(key, fallback); } catch (e) {}
+    try {
+      var raw = localStorage.getItem(key);
+      return raw !== null ? JSON.parse(raw) : fallback;
+    } catch (e) { return fallback; }
+  }
+  function lsSetSafe(key, val) {
+    try { if (typeof lsSet === 'function') { lsSet(key, val); return; } } catch (e) {}
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
+  }
+
+  /* =====================================================================
+     3) Ikony – pravé Fluent ikony z img.icons8.com/fluent/96/.
+     Všechny URL ověřené přes curl -I (HTTP 200) 31. 12. 2026:
+       recycle-bin, computer, help, android-studio, toolbox, news,
+       microsoft-clipchamp (fluent/clipchamp i color/clipchamp jsou 404,
+       pravá ikona Clipchampu je pod názvem microsoft-clipchamp).
+     Dobré ikony (Edge, Chrome, Word, Excel, PowerPoint, OneDrive,
+     YouTube, Store…) se nemění. Žádné emoji, žádné iniciály.
+     Id aplikací zjištěná z kódu: Nápověda = gethelp (dávka K, ikona
+     byly iniciály NP), Novinky v14 = v14centrum, WareSoft = waresoft
+     (ikona byla generovaný SVG odznak), ostatní z APP_CATALOG.
+     ===================================================================== */
+  var FLUENT = 'https://img.icons8.com/fluent/96/';
+  var ICON_FIX = {
+    recyclebin:    { name: 'Koš',            url: FLUENT + 'recycle-bin.png' },
+    thispc:        { name: 'Tento počítač',  url: FLUENT + 'computer.png' },
+    gethelp:       { name: 'Nápověda',       url: FLUENT + 'support.png' },
+    clipchamp:     { name: 'Clipchamp',      url: FLUENT + 'microsoft-clipchamp.png' },
+    androidstudio: { name: 'Android Studio', url: FLUENT + 'android-studio.png' },
+    waresoft:      { name: 'WareSoft',       url: FLUENT + 'toolbox.png' },
+    v14centrum:    { name: 'Novinky v14',    url: FLUENT + 'megaphone.png' }
+  };
+  /* Staré URL, které jsou jednoznačné a smí se nahradit všude.
+     windows-11.png (Novinky v14) tu záměrně není – používá ji i
+     tlačítko Start; data-URI odznaky (WareSoft, Nápověda) taky ne.
+     Ty se mění podle názvu aplikace v kontextu (plocha/panel/Start/
+     titulkový pruh), viz fixIconImgs(). */
+  var OLD_ICON_URLS = {
+    'https://img.icons8.com/fluent/96/trash.png': ICON_FIX.recyclebin.url,
+    'https://img.icons8.com/fluent/96/workstation.png': ICON_FIX.thispc.url,
+    'https://img.icons8.com/fluent/96/video-trimming.png': ICON_FIX.clipchamp.url,
+    'https://img.icons8.com/color/96/android-studio--v3.png': ICON_FIX.androidstudio.url
+  };
+  var ICON_BY_NAME = {};
+  Object.keys(ICON_FIX).forEach(function (id) { ICON_BY_NAME[ICON_FIX[id].name] = ICON_FIX[id].url; });
+
+  function applyCatalogIcons() {
+    var lists = [];
+    try { if (typeof APP_CATALOG !== 'undefined' && Array.isArray(APP_CATALOG)) lists.push(APP_CATALOG); } catch (e) {}
+    try { if (typeof getAllApps === 'function') lists.push(getAllApps()); } catch (e) {}
+    try {
+      if (typeof sysState !== 'undefined' && sysState && Array.isArray(sysState.customApps)) {
+        lists.push(sysState.customApps);
+      }
+    } catch (e) {}
+    lists.forEach(function (list) {
+      list.forEach(function (app) {
+        if (app && ICON_FIX[app.id]) app.icon = ICON_FIX[app.id].url;
+      });
+    });
+  }
+
+  /* Název aplikace z kontextu obrázku (popisek ikony plochy, title
+     tlačítka panelu, popisek ve Startu, titulek okna). */
+  function iconContextName(img) {
+    var desk = img.closest ? img.closest('.desktop-icon') : null;
+    if (desk) {
+      var label = desk.querySelector(':scope > span');
+      if (label) return label.textContent.trim();
+    }
+    var btn = img.closest ? img.closest('button') : null;
+    if (btn) {
+      if (btn.title && ICON_BY_NAME[btn.title.trim()]) return btn.title.trim();
+      var span = btn.querySelector('span');
+      if (span && ICON_BY_NAME[span.textContent.trim()]) return span.textContent.trim();
+    }
+    var bar = img.closest ? img.closest('.win-titlebar') : null;
+    if (bar) {
+      var t = bar.querySelector('span');
+      if (t) return t.textContent.trim();
+    }
+    return '';
+  }
+
+  function fixIconImgs(root) {
+    var scope = root || document;
+    var imgs = scope.querySelectorAll(
+      '#desktop-icons img, #taskbar-center img, #start-menu img, .win-titlebar img');
+    imgs.forEach(function (img) {
+      var src = img.getAttribute('src') || '';
+      var next = OLD_ICON_URLS[src] || ICON_BY_NAME[iconContextName(img)];
+      if (next && src !== next) img.src = next;
+    });
+  }
+
+  /* =====================================================================
+     CSS: panel bez posuvníků, vyhledávací pole, popisky plochy,
+     baterie/odznak/indikátory, skrytí šipky ↗ v titulkovém pruhu.
+     ===================================================================== */
+  var style = document.createElement('style');
+  style.id = 'v157-shell-style';
+  style.textContent = [
+    /* 1) Hlavní panel: žádný viditelný posuvník, ikony centrované.
+       Levá a pravá část mají stejnou flex šířku, takže střed je
+       opravdu uprostřed obrazovky jako v pravých Windows. */
+    '#taskbar{overflow:visible}',
+    '#taskbar-left{flex:1 1 0;min-width:0}',
+    '#taskbar-center{flex:0 1 auto;min-width:0;max-width:100%;justify-content:center;align-items:center;gap:4px;padding:4px 0;overflow:hidden!important;scrollbar-width:none;-ms-overflow-style:none}',
+    '#taskbar-center::-webkit-scrollbar,#taskbar::-webkit-scrollbar{display:none;width:0;height:0}',
+    '#taskbar-center>*{flex:0 0 auto}',
+    '.v157-tray{flex:1 1 0;min-width:0;justify-content:flex-end}',
+    /* úzké okno: střed se centruje ve zbývajícím prostoru, ať se
+       ikony vejdou a nekryjí hodiny/widgety */
+    '#taskbar.v157-narrow #taskbar-left,#taskbar.v157-narrow .v157-tray{flex:0 1 auto}',
+    '#taskbar.v157-narrow #taskbar-center{flex:1 1 auto}',
+    '@media (max-width:720px){#taskbar-left{display:none!important}}',
+    '@media (max-width:560px){#taskbar-center>button[title^="Zobrazení úloh"]{display:none!important}}',
+
+    /* 5) Vyhledávací pole jako Windows 11 search box */
+    '#bh-search-btn{width:150px;height:32px;border-radius:999px;justify-content:flex-start;gap:8px;padding:0 12px;font-size:12px;line-height:1;background:rgba(255,255,255,.62);border:1px solid rgba(15,23,42,.09);box-shadow:inset 0 1px 0 rgba(255,255,255,.75),0 1px 2px rgba(15,23,42,.08);color:inherit;cursor:pointer}',
+    '#bh-search-btn:hover{background:rgba(255,255,255,.85)}',
+    '#bh-search-btn:focus-visible{outline:2px solid var(--accent,#2563eb);outline-offset:1px}',
+    '#bh-search-btn span{display:inline!important;opacity:.78;white-space:nowrap}',
+    '#bh-search-btn.v157-search-icon-only{justify-content:center;padding:0}',
+    '#bh-search-btn.v157-search-icon-only span{display:none!important}',
+    '.dark-mode #bh-search-btn{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.1);box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}',
+    '.dark-mode #bh-search-btn:hover{background:rgba(255,255,255,.15)}',
+
+    /* 7) Indikátory běžících aplikací: na střed pod ikonou,
+       aktivní delší v barvě motivu, běžící krátká šedá */
+    '#taskbar-center>button{position:relative;overflow:visible}',
+    '#taskbar-center>button>span.absolute{left:50%;transform:translateX(-50%);bottom:2px;height:3px;border-radius:999px;pointer-events:none}',
+    '#taskbar-center>button>span.absolute.accent-bg{width:16px}',
+    '#taskbar-center>button>span.absolute:not(.accent-bg){width:8px;background:rgba(100,116,139,.9)}',
+    '.dark-mode #taskbar-center>button>span.absolute:not(.accent-bg){background:rgba(203,213,225,.85)}',
+
+    /* 4) Popisky ikon plochy čitelné i nad světlou tapetou:
+       silný stín + jemný tmavý podklad jako pravé Windows */
+    '.desktop-icon>span{color:#fff;font-weight:500;padding:1px 5px;border-radius:5px;background:rgba(15,23,42,.22);text-shadow:0 1px 2px rgba(0,0,0,.95),0 0 6px rgba(0,0,0,.85),0 2px 10px rgba(0,0,0,.7)}',
+    '.desktop-icon.selected>span{background:rgba(37,99,235,.45)}',
+
+    /* 6) Odznak oznámení: malá tečka s kroužkem, ne oříznutý zbytek.
+       Viditelnost dál řídí existující logika třídou hidden. */
+    '#notif-badge{width:7px;height:7px;top:2px;right:2px;border:2px solid rgba(255,255,255,.92);box-sizing:content-box;background:var(--accent,#0067c0);box-shadow:0 1px 3px rgba(15,23,42,.45);z-index:2;pointer-events:none}',
+    '.dark-mode #notif-badge{border-color:rgba(24,24,28,.92)}',
+    '#v157-battery-icon{display:inline-flex;align-items:center;line-height:0}',
+    '#tb-battery{display:inline!important}',
+
+    /* 9) Šipka ↗ v titulkovém pruhu pryč (funkce zůstává
+       v kontextovém menu plochy). CSS ji skryje hned při vzniku
+       okna, interval ji pak i odstraní z DOM. */
+    'button[title="Otevřít v novém samostatném okně mimo simulátor"]{display:none!important}'
+  ].join('\n');
+  document.head.appendChild(style);
+
+  /* =====================================================================
+     2) Vánoční dekorace pryč z výchozího vzhledu – jednorázově.
+     Motiv zůstává volitelný v Přizpůsobení: po jednorázovém vypnutí
+     se nastaví flag v157ChristmasOff a modul už do toho nesahá,
+     takže si uživatel sníh/světýlka/stromeček může znovu zapnout.
+     Přímá úprava stavu + saveBG + applyChristmas, bez toastu
+     (setChristmas({enabled}) by toast poslal).
+     ===================================================================== */
+  var christmasDone = false;
+  function christmasOffOnce() {
+    if (christmasDone) return;
+    try {
+      if (lsGetSafe('v157ChristmasOff', false)) { christmasDone = true; return; }
+      var g = window.__batchG;
+      if (!g || typeof g.state !== 'function') return; /* zkusí interval */
+      var st = g.state();
+      if (!st || !st.christmas) return;
+      st.christmas.enabled = false;  /* stromeček, světýlka, červená linka */
+      st.christmas.snow = false;     /* padající sníh */
+      st.christmas.lights = false;   /* barevná světýlka na panelu */
+      if (typeof g.saveBG === 'function') g.saveBG();
+      lsSetSafe('v157ChristmasOff', true);
+      christmasDone = true;
+      if (typeof g.applyChristmas === 'function') g.applyChristmas();
+      /* pojistka: kdyby applyChristmas něco nechal v DOM */
+      ['bg-snow', 'bg-lights', 'bg-tree'].forEach(function (id) {
+        var el = $(id);
+        if (el) el.remove();
+      });
+      document.body.classList.remove('bg-christmas');
+    } catch (e) {}
+  }
+
+  /* =====================================================================
+     5) + 6) Panel: vyhledávací pole, ikona baterie, odznak, tray.
+     ===================================================================== */
+  function fixSearchButton() {
+    var btn = $('bh-search-btn');
+    if (!btn) return;
+    btn.type = 'button';
+    if (!btn.title) btn.title = 'Hledat (F3)';
+    if (!btn.querySelector('svg.v157-search-ico')) {
+      var img = btn.querySelector('img');
+      var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('class', 'v157-search-ico');
+      svg.setAttribute('width', '15');
+      svg.setAttribute('height', '15');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('fill', 'none');
+      svg.setAttribute('stroke', 'currentColor');
+      svg.setAttribute('stroke-width', '2');
+      svg.setAttribute('stroke-linecap', 'round');
+      svg.innerHTML = '<circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/>';
+      svg.style.flex = '0 0 auto';
+      svg.style.opacity = '.8';
+      if (img) img.replaceWith(svg); else btn.insertBefore(svg, btn.firstChild);
+    }
+    var span = btn.querySelector('span');
+    if (!span) {
+      span = document.createElement('span');
+      span.textContent = 'Hledat';
+      btn.appendChild(span);
+    } else if (!span.textContent.trim()) {
+      span.textContent = 'Hledat';
+    }
+  }
+
+  function fixBattery() {
+    var tb = $('tb-battery');
+    if (!tb) return;
+    tb.classList.remove('hidden');
+    var wrap = $('v157-battery-icon');
+    if (!wrap) {
+      wrap = document.createElement('span');
+      wrap.id = 'v157-battery-icon';
+      wrap.setAttribute('aria-hidden', 'true');
+      wrap.innerHTML =
+        '<svg width="25" height="13" viewBox="0 0 26 14" fill="none">' +
+        '<rect x="1" y="2.5" width="20" height="9" rx="2.5" stroke="currentColor" stroke-opacity=".55"/>' +
+        '<rect id="v157-battery-fill" x="3" y="4.5" width="15" height="5" rx="1.2" fill="currentColor"/>' +
+        '<rect x="22.6" y="5" width="2.4" height="4" rx="1.2" fill="currentColor" fill-opacity=".55"/>' +
+        '</svg>';
+      tb.parentNode.insertBefore(wrap, tb);
+    }
+    var pct = parseInt(tb.textContent, 10);
+    if (isNaN(pct)) pct = 98;
+    pct = Math.max(0, Math.min(100, pct));
+    var fill = $('v157-battery-fill');
+    if (fill) {
+      fill.setAttribute('width', String(Math.round(16 * pct / 100 * 10) / 10));
+      fill.setAttribute('fill', pct <= 20 ? '#e81123' : 'currentColor');
+    }
+    wrap.title = 'Baterie: ' + pct + ' %';
+  }
+
+  function fixTrayAndBadge() {
+    var tb = $('tb-battery');
+    var bar = $('taskbar');
+    if (tb && bar) {
+      var node = tb;
+      while (node && node.parentNode !== bar) node = node.parentNode;
+      if (node && node !== $('taskbar-center') && node !== $('taskbar-left')) {
+        node.classList.add('v157-tray');
+      }
+    }
+    var badge = $('notif-badge');
+    if (badge && badge.parentNode) {
+      var parent = badge.parentNode;
+      if (getComputedStyle(parent).position === 'static') parent.style.position = 'relative';
+    }
+  }
+
+  /* =====================================================================
+     1) + 7) Ikony panelu se musí vejít: při nedostatku místa se
+     mírně zmenší tlačítka/ikony a vyhledávací pole, místo aby se
+     objevil posuvník nebo se ikony ořezaly. Retro motivy (XP/Win7)
+     se nezmenšují – mají popisky u ikon.
+     ===================================================================== */
+  var fitSignature = '';
+  function sideWidth(el) {
+    if (!el) return 0;
+    var w = 0;
+    Array.prototype.forEach.call(el.children, function (child) {
+      if (child.id === 'bg-lights') return;
+      w += child.offsetWidth + 4;
+    });
+    return w;
+  }
+  function fitTaskbar() {
+    var bar = $('taskbar');
+    var center = $('taskbar-center');
+    if (!bar || !center || !bar.clientWidth) return;
+    var buttons = Array.prototype.filter.call(center.children, function (el) {
+      return el.tagName === 'BUTTON' && getComputedStyle(el).display !== 'none';
+    });
+    if (!buttons.length) return;
+    var retro = document.body.classList.contains('be-theme-xp') ||
+                document.body.classList.contains('be-theme-win7');
+    var tray = bar.querySelector('.v157-tray');
+    var leftW = sideWidth($('taskbar-left'));
+    var rightW = sideWidth(tray);
+    var signature = [bar.clientWidth, leftW, rightW, buttons.length, retro ? 1 : 0].join('|');
+    if (signature === fitSignature) return;
+    fitSignature = signature;
+    if (retro) { bar.classList.remove('v157-narrow'); return; }
+
+    var iconButtons = buttons.filter(function (b) { return b.id !== 'bh-search-btn'; });
+    var searchBtn = $('bh-search-btn');
+    var gaps = Math.max(0, buttons.length - 1) * 4;
+    var side = Math.max(leftW, rightW);
+    var availSymmetric = bar.clientWidth - 2 * side - 20;
+    var availActual = bar.clientWidth - leftW - rightW - 20;
+    var defaultWidth = iconButtons.length * 40 + (searchBtn ? 150 : 0) + gaps;
+    var narrow = defaultWidth > availSymmetric && availActual > availSymmetric + 40;
+    bar.classList.toggle('v157-narrow', narrow);
+    var avail = narrow ? availActual : availSymmetric;
+    if (avail < 160) avail = Math.max(availActual, 160);
+
+    var searchW = searchBtn ? 150 : 0;
+    var size = 40;
+    if (defaultWidth > avail) {
+      size = Math.floor((avail - searchW - gaps) / Math.max(1, iconButtons.length));
+      if (size < 34 && searchBtn) {
+        searchW = 112;
+        size = Math.floor((avail - searchW - gaps) / Math.max(1, iconButtons.length));
+      }
+      if (size < 30 && searchBtn) {
+        searchW = 32; /* jen lupa, text se skryje */
+        size = Math.floor((avail - searchW - gaps) / Math.max(1, iconButtons.length));
+      }
+      size = Math.max(22, Math.min(40, size));
+    }
+    var imgSize = Math.max(14, Math.round(size * 0.6));
+    iconButtons.forEach(function (btn) {
+      btn.style.width = size + 'px';
+      btn.style.height = '40px';
+      btn.style.flex = '0 0 auto';
+      var img = btn.querySelector('img, svg');
+      if (img && btn.id !== 'start-button') {
+        img.style.width = imgSize + 'px';
+        img.style.height = imgSize + 'px';
+      } else if (img) {
+        img.style.width = Math.min(24, imgSize + 2) + 'px';
+        img.style.height = Math.min(24, imgSize + 2) + 'px';
+      }
+    });
+    if (searchBtn) {
+      searchBtn.style.width = searchW + 'px';
+      searchBtn.style.height = '32px';
+      searchBtn.style.flex = '0 0 auto';
+      searchBtn.classList.toggle('v157-search-icon-only', searchW < 60);
+    }
+  }
+
+  /* =====================================================================
+     8) Mřížka ikon plochy: pozice se zaokrouhlí na buňky 100×96
+     od offsetu 12 (stejná mřížka, jakou používá renderDesktop).
+     Přetahování se neruší – během tahu se ikona přeskočí, po puštění
+     se srovná a uložená pozice se přepíše na srovnanou. Kolize dvou
+     ikon v jedné buňce se řeší nejbližší volnou buňkou.
+     ===================================================================== */
+  var CELL_W = 100, CELL_H = 96, GRID_X = 12, GRID_Y = 12;
+  function assignDesktopIds() {
+    var container = $('desktop-icons');
+    if (!container) return;
+    var icons = container.querySelectorAll('.desktop-icon:not([data-desktop-file])');
+    var apps = [];
+    try {
+      if (typeof getAllApps === 'function' && typeof sysState !== 'undefined' && sysState) {
+        apps = getAllApps().filter(function (a) {
+          return a.desktop && sysState.installedApps.includes(a.id);
+        });
+      }
+    } catch (e) {}
+    icons.forEach(function (el, i) {
+      if (apps[i]) { el.dataset.v157AppId = apps[i].id; return; }
+      var label = el.querySelector(':scope > span');
+      var name = label ? label.textContent.trim() : '';
+      var found = null;
+      try { found = (typeof getAllApps === 'function') ? getAllApps().find(function (a) { return a.name === name; }) : null; } catch (e) {}
+      if (found) el.dataset.v157AppId = found.id;
+    });
+  }
+
+  function snapDesktopIcons() {
+    var container = $('desktop-icons');
+    if (!container || !container.clientWidth || !container.clientHeight) return;
+    var icons = Array.prototype.slice.call(container.querySelectorAll('.desktop-icon'));
+    if (!icons.length) return;
+    var maxCol = Math.max(0, Math.floor((container.clientWidth - 96 - GRID_X) / CELL_W));
+    var maxRow = Math.max(0, Math.floor((container.clientHeight - 96 - GRID_Y) / CELL_H));
+    var occupied = {};
+    var positions = lsGetSafe('desktopIconPositions', {}) || {};
+    var positionsChanged = false;
+
+    /* buňka právě přetahované ikony zůstává obsazená */
+    icons.forEach(function (el) {
+      if (!el._drag) return;
+      var dc = Math.max(0, Math.min(maxCol, Math.round(((parseFloat(el.style.left) || 0) - GRID_X) / CELL_W)));
+      var dr = Math.max(0, Math.min(maxRow, Math.round(((parseFloat(el.style.top) || 0) - GRID_Y) / CELL_H)));
+      occupied[dc + ',' + dr] = true;
+    });
+    icons.forEach(function (el) {
+      if (el._drag) return; /* právě se přetahuje – nesahat */
+      var x = parseFloat(el.style.left) || 0;
+      var y = parseFloat(el.style.top) || 0;
+      var rawCol = Math.round((x - GRID_X) / CELL_W);
+      var rawRow = Math.round((y - GRID_Y) / CELL_H);
+      var col = Math.max(0, Math.min(maxCol, rawCol));
+      var row = Math.max(0, Math.min(maxRow, rawRow));
+      var clamped = col !== rawCol || row !== rawRow;
+      if (occupied[col + ',' + row]) {
+        var best = null, bestDist = Infinity;
+        for (var c = 0; c <= maxCol; c++) {
+          for (var r = 0; r <= maxRow; r++) {
+            if (occupied[c + ',' + r]) continue;
+            var d = Math.abs(c - col) + Math.abs(r - row);
+            if (d < bestDist) { bestDist = d; best = { col: c, row: r }; }
+          }
+        }
+        if (best) { col = best.col; row = best.row; }
+      }
+      occupied[col + ',' + row] = true;
+      var nx = GRID_X + col * CELL_W;
+      var ny = GRID_Y + row * CELL_H;
+      if (nx !== x || ny !== y) {
+        el.style.left = nx + 'px';
+        el.style.top = ny + 'px';
+        var id = el.dataset.desktopFile || el.dataset.v157AppId;
+        /* Uloženou pozici srovnej jen tomu, kdo ji má uloženou
+           (uživatelovo přetažení). Výchozí rozložení ani kolizní
+           přesun se do úložiště nezapisují a pozice oříznutá malým
+           oknem se nepřepisuje – po zvětšení okna se ikona vrátí. */
+        if (id && positions[id] && !clamped) {
+          positions[id] = { x: nx, y: ny };
+          positionsChanged = true;
+        }
+      }
+    });
+    if (positionsChanged) lsSetSafe('desktopIconPositions', positions);
+  }
+
+  /* =====================================================================
+     9) Šipka ↗ z titulkových pruhů pryč (zbytek funkce zůstává
+     v kontextovém menu plochy – „Otevřít v novém samostatném okně“).
+     ===================================================================== */
+  function removeTitlebarArrows(root) {
+    var scope = root && root.querySelectorAll ? root : document;
+    scope.querySelectorAll(
+      'button[title="Otevřít v novém samostatném okně mimo simulátor"]'
+    ).forEach(function (btn) { btn.remove(); });
+  }
+
+  /* =====================================================================
+     10) Snap Layouts popup nesmí viset po zavření/minimalizaci okna
+     ani se zobrazit pro zavřené okno.
+     ===================================================================== */
+  function hideSnap() {
+    try { if (typeof hideSnapPopup === 'function') hideSnapPopup(); } catch (e) {}
+    var pop = $('snap-popup');
+    if (pop) pop.classList.add('hidden');
+  }
+  function snapTargetAlive() {
+    var target = null;
+    try { if (typeof snapTargetWinId !== 'undefined') target = snapTargetWinId; } catch (e) {}
+    if (!target) return false;
+    try {
+      if (typeof openWindows !== 'undefined' && Array.isArray(openWindows)) {
+        return openWindows.some(function (w) { return w.winId === target && !w.minimized; });
+      }
+    } catch (e) {}
+    return !!$(target);
+  }
+  function guardSnapPopup() {
+    var pop = $('snap-popup');
+    if (pop && !pop.classList.contains('hidden') && !snapTargetAlive()) hideSnap();
+  }
+
+  var snapHideTimer = null;
+  document.addEventListener('mousemove', function (e) {
+    var pop = $('snap-popup');
+    if (!pop || pop.classList.contains('hidden')) return;
+    var t = e.target;
+    var overPopup = t && t.closest && t.closest('#snap-popup');
+    var overMax = t && t.closest &&
+      t.closest('button[title="Maximalizovat / Snap Layouts"]');
+    if (overPopup || overMax) {
+      if (snapHideTimer) { clearTimeout(snapHideTimer); snapHideTimer = null; }
+      return;
+    }
+    if (!snapHideTimer) {
+      snapHideTimer = setTimeout(function () { snapHideTimer = null; hideSnap(); }, 600);
+    }
+  }, true);
+
+  /* =====================================================================
+     Obálky globálních funkcí. Předchozí moduly je obalují stejně
+     (přepsáním globální funkce); naše obálka je nejvnější a původní
+     chování vždy zavolá.
+     ===================================================================== */
+  function fixTaskbar() {
+    applyCatalogIcons();
+    fixSearchButton();
+    fixBattery();
+    fixTrayAndBadge();
+    fixIconImgs(document);
+    fitSignature = ''; /* po překreslení panelu vždy přepočítat */
+    fitTaskbar();
+  }
+  function fixDesktop() {
+    applyCatalogIcons();
+    assignDesktopIds();
+    fixIconImgs(document);
+    snapDesktopIcons();
+    /* soubory na ploše se dokreslují asynchronně (IndexedDB) */
+    setTimeout(function () { assignDesktopIds(); fixIconImgs(document); snapDesktopIcons(); }, 400);
+  }
+
+  try {
+    if (typeof renderTaskbar === 'function' && !renderTaskbar.__v157) {
+      var _renderTaskbar157 = renderTaskbar;
+      var wrappedTaskbar = function () {
+        var result = _renderTaskbar157.apply(this, arguments);
+        try { fixTaskbar(); } catch (e) {}
+        return result;
+      };
+      wrappedTaskbar.__v157 = true;
+      renderTaskbar = wrappedTaskbar;
+    }
+  } catch (e) {}
+  try {
+    if (typeof renderDesktop === 'function' && !renderDesktop.__v157) {
+      var _renderDesktop157 = renderDesktop;
+      var wrappedDesktop = function () {
+        var result = _renderDesktop157.apply(this, arguments);
+        try { fixDesktop(); } catch (e) {}
+        return result;
+      };
+      wrappedDesktop.__v157 = true;
+      renderDesktop = wrappedDesktop;
+    }
+  } catch (e) {}
+
+  /* Zavření/minimalizace: popup schovat hned i po doběhnutí
+     animace zavírání (dávka H zavírá s ~170/190 ms zpožděním). */
+  function hideSnapAround() {
+    hideSnap();
+    setTimeout(hideSnap, 220);
+    setTimeout(hideSnap, 420);
+  }
+  try {
+    if (typeof closeWindow === 'function' && !closeWindow.__v157) {
+      var _closeWindow157 = closeWindow;
+      var wrappedClose = function () {
+        hideSnap();
+        var result = _closeWindow157.apply(this, arguments);
+        hideSnapAround();
+        return result;
+      };
+      wrappedClose.__v157 = true;
+      closeWindow = wrappedClose;
+    }
+  } catch (e) {}
+  try {
+    if (typeof minimizeWindow === 'function' && !minimizeWindow.__v157) {
+      var _minimizeWindow157 = minimizeWindow;
+      var wrappedMinimize = function () {
+        hideSnap();
+        var result = _minimizeWindow157.apply(this, arguments);
+        hideSnapAround();
+        return result;
+      };
+      wrappedMinimize.__v157 = true;
+      minimizeWindow = wrappedMinimize;
+    }
+  } catch (e) {}
+  try {
+    if (typeof minimizeAllWindows === 'function' && !minimizeAllWindows.__v157) {
+      var _minimizeAll157 = minimizeAllWindows;
+      var wrappedMinimizeAll = function () {
+        hideSnap();
+        var result = _minimizeAll157.apply(this, arguments);
+        hideSnapAround();
+        return result;
+      };
+      wrappedMinimizeAll.__v157 = true;
+      minimizeAllWindows = wrappedMinimizeAll;
+    }
+  } catch (e) {}
+
+  /* Popup se nesmí zobrazit pro zavřené/minimalizované okno. */
+  try {
+    if (typeof showSnapPopup === 'function' && !showSnapPopup.__v157) {
+      var _showSnapPopup = showSnapPopup;
+      var wrappedShow = function (e, winId) {
+        var alive = false;
+        try {
+          alive = (typeof openWindows !== 'undefined' && Array.isArray(openWindows))
+            ? openWindows.some(function (w) { return w.winId === winId && !w.minimized; })
+            : !!$(winId);
+        } catch (err) { alive = !!$(winId); }
+        if (!alive) { hideSnap(); return; }
+        return _showSnapPopup.apply(this, arguments);
+      };
+      wrappedShow.__v157 = true;
+      showSnapPopup = wrappedShow;
+    }
+  } catch (e) {}
+
+  /* Nová okna: šipku odstranit hned při vzniku, ne až intervalem. */
+  try {
+    var layer = $('windows-layer');
+    if (layer && typeof MutationObserver === 'function') {
+      new MutationObserver(function (mutations) {
+        mutations.forEach(function (m) {
+          m.addedNodes.forEach(function (node) {
+            if (node && node.querySelectorAll) {
+              removeTitlebarArrows(node);
+              fixIconImgs(node);
+            }
+          });
+        });
+      }).observe(layer, { childList: true });
+    }
+  } catch (e) {}
+
+  /* Po puštění ikony plochy ji srovnat do mřížky (původní handler
+     pozici nejdřív uloží, my ji pak zaokrouhlíme i v úložišti). */
+  document.addEventListener('pointerup', function () {
+    setTimeout(snapDesktopIcons, 60);
+  }, true);
+  window.addEventListener('resize', function () {
+    fitSignature = '';
+    fitTaskbar();
+    snapDesktopIcons();
+  });
+
+  function fixAll() {
+    christmasOffOnce();
+    applyCatalogIcons();
+    fixSearchButton();
+    fixBattery();
+    fixTrayAndBadge();
+    fixIconImgs(document);
+    removeTitlebarArrows(document);
+    assignDesktopIds();
+    snapDesktopIcons();
+    guardSnapPopup();
+    fitTaskbar();
+  }
+
+  /* Init + idempotentní intervalový sken (vzor ostatních dávek). */
+  christmasOffOnce();
+  fixAll();
+  setInterval(fixAll, 700);
+
+  window.__v157shell = {
+    fixAll: fixAll,
+    fitTaskbar: fitTaskbar,
+    snapDesktopIcons: snapDesktopIcons,
+    icons: ICON_FIX
+  };
+})();
+
+</script>
+<script>
+/* ===== modul 102-app-pane.js (v15.7) =====
+   Společná vada všech aplikací: věrná horní část + nalepená generická
+   šedá sekce funkcí na konci obsahu + duplicitní mini-rozhraní
+   (starší lišty v14/bh) tamtéž. Funkce se nezahazují: přesouvají se
+   do postranního panelu aplikace (jako pravé boční panely Wordu/Edge),
+   otevíraného tlačítkem v liště aplikace. Aplikace tak vypadá jako
+   jeden celek a na konci obsahu už nic cizího nevisí. */
+(function () {
+  'use strict';
+  if (window.__v157) return;
+  const $ = id => document.getElementById(id);
+  const BAR_SEL = '.v14-bar, .bh-bar, [data-bg-ms], #bk-store-bar, [id^="ws_store_bar_"]';
+
+  const style = document.createElement('style');
+  style.id = 'v157-pane-style';
+  style.textContent = [
+    '[id^="content_"]{overflow-x:hidden!important}',
+    '.v157-pane{position:absolute;top:0;right:0;bottom:0;width:min(348px,88%);z-index:60;',
+    'display:flex;flex-direction:column;transform:translateX(105%);transition:transform .22s ease;',
+    'box-shadow:-18px 0 44px rgba(2,6,23,.28);border-left:1px solid rgba(128,128,128,.3)}',
+    '.v157-pane.open{transform:translateX(0)}',
+    '.v157-pane-head{display:flex;align-items:center;gap:8px;padding:12px 14px 10px;',
+    'border-bottom:1px solid rgba(128,128,128,.25);flex:0 0 auto}',
+    '.v157-pane-head img{width:20px;height:20px}',
+    '.v157-pane-title{font-size:13px;font-weight:700;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.v157-pane-close{width:28px;height:28px;border-radius:8px;font-size:13px;line-height:1}',
+    '.v157-pane-close:hover{background:rgba(128,128,128,.22)}',
+    '.v157-pane-body{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;padding:10px 14px 16px}',
+    /* funkce uvnitř panelu: žádný šedý box, součást aplikace */
+    '.v157-pane .v15-panel{margin:0!important;border:0!important;background:transparent!important;',
+    'box-shadow:none!important;padding:2px 0 8px!important;border-radius:0!important}',
+    '.dark-mode .v157-pane .v15-panel{background:transparent!important}',
+    '.v157-pane .v14-bar,.v157-pane .bh-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;',
+    'border:0!important;border-top:1px solid rgba(128,128,128,.25)!important;margin:12px 0 0!important;',
+    'padding:12px 0 2px!important;background:transparent!important;font-size:12px}',
+    '.v157-pane [id^="ws_store_bar_"]{border:0!important;margin:0!important;padding:0!important;background:transparent!important}',
+    '.v157-pane-btn{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:8px;',
+    'border:1px solid rgba(128,128,128,.4);background:rgba(128,128,128,.12);cursor:pointer;',
+    'font-size:12px;color:inherit;white-space:nowrap;flex:0 0 auto;margin-left:auto}',
+    '.v157-pane-btn:hover{background:rgba(0,120,212,.25)}',
+    '.v157-pane-btn svg{width:14px;height:14px;flex:0 0 auto}',
+    '.v157-pane-btn-float{position:absolute;top:8px;right:10px;z-index:55;margin-left:0;',
+    'background:rgba(255,255,255,.82);backdrop-filter:blur(10px);box-shadow:0 4px 16px rgba(2,6,23,.18)}',
+    '.dark-mode .v157-pane-btn-float{background:rgba(30,30,36,.85)}',
+    '@media (prefers-reduced-motion:reduce){.v157-pane{transition:none}}'
+  ].join('\n');
+  document.head.appendChild(style);
+
+  function appOf(win) {
+    try { return (typeof getAppById === 'function' && getAppById(win.appId)) || null; }
+    catch (e) { return null; }
+  }
+  function text(el) { return String((el && el.textContent) || '').replace(/\s+/g, ' ').trim(); }
+  function hasControls(el) {
+    return !!(el.querySelector && el.querySelector('button,input,select,textarea,a[href]'));
+  }
+
+  /* Duplicitní mini-rozhraní a generické nadpisy uvnitř přesouvaných
+     funkcí pryč; ovládací prvky (funkce) zůstávají. */
+  const HEAD_RE = /^(office|prohlížeč|pošta a kalendář|novinky v\d+.*|vylepšení v\d+.*|kategorie, aktualizace aplikací a recenze)$/i;
+  const SUB_RE = /(rychlý editor|mini tabulka sekce|sekce \S+ ?[:.]|\(lokální data simulátoru\)|lokální \S+ sekce)/i;
+  function stripDuplicates(root) {
+    if (!root) return;
+    // duplicitní řádek záložek pásu karet uvnitř funkcí (Soubor Domů Vložení…)
+    root.querySelectorAll('div,section,nav').forEach(el => {
+      if (el === root || el.closest('.v157-pane-head')) return;
+      const btns = [...el.querySelectorAll(':scope > button')].map(b => text(b));
+      if (btns.length >= 4 && btns.includes('Soubor') && btns.includes('Domů') &&
+          btns.includes('Vložení') && !el.querySelector('input,select,textarea')) {
+        el.remove();
+      }
+    });
+    root.querySelectorAll('h2,h3,h4,b,strong,.v15-sub,p,span,div').forEach(el => {
+      if (!el.isConnected || el === root) return;
+      if (hasControls(el)) return;
+      const t = text(el);
+      if (!t || t.length > 140) return;
+      if (HEAD_RE.test(t) || SUB_RE.test(t)) {
+        // jen nejhlubší prvek s tímto textem
+        const deeper = [...el.children].some(ch => HEAD_RE.test(text(ch)) || SUB_RE.test(text(ch)));
+        if (!deeper) el.remove();
+      }
+    });
+    // textové uzly „… sekce X:“ v nadpisech bez vlastního prvku
+    try {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      const nodes = [];
+      while (walker.nextNode()) nodes.push(walker.currentNode);
+      nodes.forEach(n => {
+        if (/rychlý editor sekce/i.test(n.nodeValue || '')) {
+          n.nodeValue = n.nodeValue.replace(/rychlý editor sekce \S+:/i, 'Šablony a statistika:');
+        }
+      });
+    } catch (e) {}
+  }
+
+  function togglePane(container, force) {
+    const pane = container && container.querySelector(':scope > .v157-pane');
+    if (!pane) return false;
+    const open = force != null ? !!force : !pane.classList.contains('open');
+    pane.classList.toggle('open', open);
+    return open;
+  }
+
+  function makeToggleBtn(container, win) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'v157-pane-btn';
+    btn.setAttribute('data-v157-pane-btn', win.appId || '');
+    btn.title = 'Další funkce aplikace';
+    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+      'stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Další funkce</span>';
+    btn.onclick = e => { e.stopPropagation(); togglePane(container); };
+    btn.onmousedown = e => e.stopPropagation();
+    return btn;
+  }
+
+  /* Tlačítko patří do lišty aplikace (pás karet / příkazová lišta /
+     adresní řádek), ne jako plovoucí prvek přes obsah. */
+  function placeToggle(container, win, btn) {
+    const ribbon = container.querySelector('.v156-ribbon-tabs');
+    if (ribbon) { ribbon.appendChild(btn); return; }
+    const addr = container.querySelector('.bk-addr');
+    if (addr) { addr.appendChild(btn); return; }
+    // Nastavení: vedle šipek zpět/dopředu v levé navigaci
+    const setHead = container.querySelector('[id^="set_back_"]');
+    if (setHead && setHead.parentElement) {
+      btn.querySelector('span').textContent = 'Další';
+      setHead.parentElement.appendChild(btn);
+      return;
+    }
+    // první řádek aplikace s tlačítky (hlavička/lišta)
+    const root = [...container.children].find(el => !el.classList.contains('v157-pane'));
+    if (root) {
+      const rows = [root, ...root.querySelectorAll(':scope > div, :scope > header')].slice(0, 6);
+      for (const row of rows) {
+        if (row.querySelector && row.querySelector(':scope > button, :scope > div > button')) {
+          const cs = String(row.className || '');
+          if (/flex/.test(cs) && !/flex-col/.test(cs)) { row.appendChild(btn); return; }
+        }
+      }
+    }
+    btn.classList.add('v157-pane-btn-float');
+    container.appendChild(btn);
+  }
+
+  function ensurePane(container, win) {
+    let pane = container.querySelector(':scope > .v157-pane');
+    if (pane) return pane;
+    const app = appOf(win);
+    pane = document.createElement('aside');
+    pane.className = 'v157-pane win-surface';
+    pane.setAttribute('data-v157-pane', win.appId || '');
+    pane.setAttribute('aria-label', 'Další funkce aplikace');
+    const head = document.createElement('div');
+    head.className = 'v157-pane-head';
+    if (app && app.icon) {
+      const img = document.createElement('img');
+      img.src = app.icon; img.alt = '';
+      img.onerror = () => { img.style.display = 'none'; };
+      head.appendChild(img);
+    }
+    const title = document.createElement('div');
+    title.className = 'v157-pane-title';
+    title.textContent = (app ? app.name : 'Aplikace') + ' – další funkce';
+    head.appendChild(title);
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'v157-pane-close';
+    close.title = 'Zavřít panel';
+    close.textContent = '✕';
+    close.onclick = e => { e.stopPropagation(); togglePane(container, false); };
+    head.appendChild(close);
+    const body = document.createElement('div');
+    body.className = 'v157-pane-body';
+    pane.appendChild(head);
+    pane.appendChild(body);
+    if (getComputedStyle(container).position === 'static') container.style.position = 'relative';
+    container.appendChild(pane);
+    return pane;
+  }
+
+  function transformWindow(win) {
+    const container = $('content_' + win.winId);
+    if (!container || !win.appId) return;
+    if (!container.__v157obs) {
+      container.__v157obs = true;
+      try {
+        new MutationObserver(() => {
+          const p = container.querySelector('[data-v15-panel]');
+          if (p && !p.closest('.v157-pane')) transformWindow(win);
+        }).observe(container, { childList: true, subtree: true });
+      } catch (e) {}
+    }
+    const panel = container.querySelector('[data-v15-panel]');
+    const bars = [...container.querySelectorAll(BAR_SEL)]
+      .filter(bar => !bar.closest('.v157-pane'));
+    const panelOutside = panel && !panel.closest('.v157-pane');
+    if (!panelOutside && !bars.length) return;
+    const pane = ensurePane(container, win);
+    const body = pane.querySelector('.v157-pane-body');
+    if (panelOutside) { stripDuplicates(panel); body.appendChild(panel); }
+    bars.forEach(bar => {
+      if (bar.closest('.v157-pane')) return;
+      stripDuplicates(bar);
+      body.appendChild(bar);
+    });
+    if (!container.querySelector('[data-v157-pane-btn]')) {
+      placeToggle(container, win, makeToggleBtn(container, win));
+    }
+    // WikiGoogle: originál přes celé okno, funkce jen v panelu
+    if (win.appId === 'wikigoogle') {
+      const wrap = container.querySelector('.v156-wikigoogle');
+      if (wrap) { wrap.style.height = '100%'; }
+    }
+    // Store: potvrzení přidání aplikace v panelu se musí ukázat samo
+    const storePanel = body.querySelector('[id^="ws_store_panel_"]');
+    if (storePanel && !storePanel.__v157watched) {
+      storePanel.__v157watched = true;
+      try {
+        new MutationObserver(() => {
+          if (text(storePanel).length > 0) togglePane(container, true);
+        }).observe(storePanel, { childList: true, subtree: true });
+      } catch (e) {}
+    }
+  }
+
+  function scan() {
+    try {
+      (typeof openWindows !== 'undefined' ? openWindows : []).forEach(win => {
+        try { transformWindow(win); } catch (e) {}
+      });
+    } catch (e) {}
+  }
+  setInterval(scan, 450);
+  setTimeout(scan, 350);
+  scan();
+
+  window.__v157 = { scan, togglePane, stripDuplicates, transformWindow };
+})();
+
+</script>
+<script>
+/* ===== modul 103-settings-explorer-store.js (v15.7) =====
+   Oprava Nastavení, Průzkumníka a Microsoft Storu (rodič + iframe)
+   podle zpětné vazby k v15.6.1:
+
+   NASTAVENÍ
+   - otevírá se na Domů jako pravé Windows 11 (kategorie 'home' navíc,
+     původních 12 kategorií a jejich id zůstávají, přepínají dál);
+     zadaný params.tab se respektuje. Domů jde přes stejný
+     renderSettingsTab řetězec jako ostatní kategorie, takže ho
+     __v1551nav zaznamená do historie zpět/dopředu a dedupe modulu 97
+     (scroll, Možnosti přihlášení jen v Účtech) běží stejně.
+   - pravé názvy kategorií a Fluent ikony místo emoji, navigace je
+     širší a popisky se neořezávají.
+   - obsah přes rozumnou šířku (max ~940 px), bez vodorovného posuvníku.
+   - nadpisy „Novinky vX“ / „Vylepšení vX“ a přípony „(v14)“ z těla pryč,
+     ovládací prvky pod nimi zůstávají; duplicitní navigace v těle a
+     duplicitní Možnosti přihlášení pryč.
+   - hledání „Najít nastavení“ (dávka F) se zachovává; kdyby chybělo,
+     přidá se vlastní pole filtrující kategorie.
+
+   PRŮZKUMNÍK
+   - chybový banner o záložních souborech pryč (když soubory jsou,
+     odstraní se; v prázdné složce se přeformuluje na „prázdná“).
+   - příkazová lišta v jednom řádku, přebytek do nabídky „…“.
+   - levý panel: Fluent ikony, popisky neořezané, System32 pryč
+     z běžné navigace (složka sama dál funguje jinde).
+   - záložky (modul 90) ani zákaz hromadných akcí se neruší; starší
+     lišty (.bh-explorer-bar/.v14-bar) a v15 panel řeší jiný modul,
+     tady se neduplikují ani nepřesouvají.
+
+   MICROSOFT STORE (iframe)
+   - světlý/tmavý režim podle systému (sysState.darkMode), i při
+     přepnutí za běhu; levá navigace neořezává popisky.
+   - „GitHub Web“ (štitek v hlavičce, případně karta v katalogu) a
+     text „Načteno … aplikací“ pryč.
+   - karty aplikací mají gradientní náhled s ikonou, hodnocení a cenu
+     (Zdarma) jako pravý Store.
+
+   Modul je aditivní, idempotentní, běží intervalem 700 ms a přes
+   obaly render funkcí; když prvky neexistují, tiše nic nedělá. */
+(function () {
+  'use strict';
+  if (window.__v157ses) return;
+  window.__v157ses = { version: '15.7' };
+
+  var ICON = function (name) { return 'https://img.icons8.com/fluent/96/' + name + '.png'; };
+  function all(root, sel) {
+    try { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+    catch (e) { return []; }
+  }
+  function text(el) { return String((el && el.textContent) || '').replace(/\s+/g, ' ').trim(); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function sys() { try { return (typeof sysState !== 'undefined' && sysState) || {}; } catch (e) { return {}; } }
+  function isDark() {
+    var s = sys();
+    if (typeof s.darkMode === 'boolean') return s.darkMode;
+    return !!(document.body && document.body.classList.contains('dark-mode'));
+  }
+  function hashOf(str) {
+    var h = 0, s = String(str || '');
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return h;
+  }
+
+  /* ================= společné styly (rodič) ================= */
+  function ensureStyles() {
+    if (document.getElementById('v157-ses-style')) return;
+    var style = document.createElement('style');
+    style.id = 'v157-ses-style';
+    style.textContent = [
+      /* --- Nastavení: navigace --- */
+      '[id^="set_nav_"]{white-space:normal!important;min-height:36px}',
+      '[id^="set_nav_"] img.v157-cat-ico{width:20px;height:20px;flex:0 0 auto;object-fit:contain}',
+      '[id^="set_nav_"] span{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.25}',
+      /* --- Nastavení: tělo přes rozumnou šířku, bez vodorovného posuvníku --- */
+      '[id^="set_body_"]{overflow-x:hidden!important}',
+      '[id^="set_body_"]>*{max-width:940px}',
+      '[id^="set_body_"] .max-w-md,[id^="set_body_"] .max-w-lg,[id^="set_body_"] .max-w-xl,' +
+        '[id^="set_body_"] .max-w-2xl,[id^="set_body_"] .max-w-3xl{max-width:940px!important}',
+      '[id^="set_body_"] .win-card,[id^="set_body_"] .bk-card{max-width:940px}',
+      '[id^="set_body_"] p,[id^="set_body_"] li,[id^="set_body_"] label{overflow-wrap:break-word}',
+      /* na Domů nepatří ocas přidaných panelů (ovládání zůstává v kategoriích) */
+      '[id^="set_body_"][data-v157-tab="home"] [data-v14-panel],' +
+        '[id^="set_body_"][data-v157-tab="home"] #bk-settings-panel{display:none!important}',
+      /* --- Nastavení: Domů --- */
+      '.v157-home{max-width:940px}',
+      '.v157-home-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin-top:12px}',
+      '.v157-home-card{display:flex;gap:12px;align-items:flex-start;text-align:left;padding:16px;border-radius:14px;width:100%}',
+      '.v157-home-card img{width:34px;height:34px;flex:0 0 auto;object-fit:contain}',
+      '.v157-home-card b{display:block;font-size:13px;margin-bottom:2px}',
+      '.v157-home-card span{font-size:11px;opacity:.68;line-height:1.45;display:block}',
+      /* --- Průzkumník: příkazová lišta v jednom řádku --- */
+      '.v157-cmdbar{flex-wrap:nowrap!important;overflow:hidden!important}',
+      '.v157-cmdbar>button,.v157-cmdbar>label,.v157-cmdbar>div{flex:0 1 auto;min-width:0;white-space:nowrap}',
+      '.v157-cmdbar button span,.v157-cmdbar label span{white-space:nowrap}',
+      '.v157-cmdbar .v157-overflow{flex:0 0 auto;margin-left:auto;font-weight:700}',
+      /* --- Průzkumník: levý panel a mřížka --- */
+      '[id^="exp_nav_"] button span{white-space:nowrap;overflow:visible;text-overflow:clip}',
+      '[id^="exp_nav_"] button img{width:18px;height:18px;flex:0 0 auto;object-fit:contain}',
+      '[id^="exp_grid_"]{overflow-x:hidden}',
+      '[id^="exp_grid_"] .exp-item img{object-fit:contain}',
+      '[id^="exp_grid_"] table{width:100%}'
+    ].join('\n');
+    (document.head || document.documentElement).appendChild(style);
+  }
+
+  /* ================= NASTAVENÍ ================= */
+  /* Pravé názvy + ověřené Fluent ikony (curl -I, HTTP 200):
+     home, computer, bluetooth, wifi, paint-palette, application-window,
+     user-male-circle, clock, xbox, accessibility2, shield, lock,
+     windows-update. Neověřené/neexistující (apps, user, accessibility,
+     update = 404) se nepoužívají. */
+  var CATS = {
+    home:            ['Domů', 'home'],
+    system:          ['Systém', 'computer'],
+    bluetooth:       ['Bluetooth a zařízení', 'bluetooth'],
+    network:         ['Síť a internet', 'wifi'],
+    personalization: ['Přizpůsobení', 'paint-palette'],
+    apps:            ['Aplikace', 'application-window'],
+    accounts:        ['Účty', 'user-male-circle'],
+    time:            ['Čas a jazyk', 'clock'],
+    gaming:          ['Hraní', 'xbox'],
+    accessibility:   ['Usnadnění přístupu', 'accessibility2'],
+    security:        ['Zabezpečení Windows', 'shield'],
+    privacy:         ['Soukromí a zabezpečení', 'lock'],
+    update:          ['Windows Update', 'windows-update']
+  };
+  var CAT_ORDER = ['home', 'system', 'bluetooth', 'network', 'personalization',
+    'apps', 'accounts', 'time', 'gaming', 'accessibility', 'security', 'privacy', 'update'];
+  var currentTab = {}; /* winId -> aktuální kategorie (vč. 'home') */
+
+  function catButtonHtml(winId, id, active) {
+    var c = CATS[id];
+    return '<img class="v157-cat-ico" src="' + ICON(c[1]) + '" alt="" ' +
+      'onerror="this.style.display=\'none\'"><span>' + esc(c[0]) + '</span>';
+  }
+
+  /* Navigace: Domů na začátek, pravé názvy, Fluent ikony, širší sloupec. */
+  function enhanceSettingsNav(winId) {
+    var first = document.getElementById('set_nav_' + winId + '_system') ||
+      document.querySelector('[id^="set_nav_' + winId + '_"]');
+    if (!first) return;
+    var sidebar = first.parentElement;
+    if (sidebar) {
+      sidebar.style.width = '248px';
+      sidebar.style.minWidth = '248px';
+      sidebar.style.flex = '0 0 248px';
+      sidebar.style.overflowX = 'hidden';
+    }
+    /* Domů navíc (původních 12 tlačítek zůstává, jen se přejmenují) */
+    if (!document.getElementById('set_nav_' + winId + '_home')) {
+      var home = document.createElement('button');
+      home.id = 'set_nav_' + winId + '_home';
+      home.type = 'button';
+      home.className = first.className;
+      home.setAttribute('onclick', "openApp('settings', {tab:'home'});");
+      home.innerHTML = catButtonHtml(winId, 'home');
+      first.parentElement.insertBefore(home, first);
+    }
+    CAT_ORDER.forEach(function (id) {
+      var btn = document.getElementById('set_nav_' + winId + '_' + id);
+      if (!btn) return;
+      btn.title = CATS[id][0];
+      if (btn.dataset.v157Cat !== id) {
+        btn.dataset.v157Cat = id;
+        btn.innerHTML = catButtonHtml(winId, id);
+      }
+      var eff = { storage: 'system', display: 'system', defaultapps: 'apps' }[currentTab[winId]] || currentTab[winId];
+      var active = eff === id;
+      btn.classList.toggle('accent-bg', active);
+      if (!active) btn.classList.add('hover:bg-slate-500/15');
+    });
+    ensureSettingsSearch(winId, sidebar, first);
+  }
+
+  /* Hledání: stávající „Najít nastavení“ zachovat; chybí-li, přidat
+     vlastní pole, které filtruje kategorie v navigaci. */
+  function ensureSettingsSearch(winId, sidebar, firstBtn) {
+    if (!sidebar || sidebar.querySelector('[data-v157-search]')) return;
+    var existing = sidebar.querySelector('[data-bf-search], input[placeholder*="Najít nastavení"]');
+    if (existing) return; /* hledání dávky F zůstává, neduplikujeme */
+    var box = document.createElement('div');
+    box.setAttribute('data-v157-search', '1');
+    box.className = 'px-1 pb-2';
+    box.innerHTML = '<input type="text" placeholder="Najít nastavení" autocomplete="off" ' +
+      'class="w-full win-input border rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-blue-500">';
+    var input = box.querySelector('input');
+    input.addEventListener('input', function () {
+      var q = input.value.trim().toLowerCase();
+      CAT_ORDER.forEach(function (id) {
+        var btn = document.getElementById('set_nav_' + winId + '_' + id);
+        if (btn) btn.style.display = (!q || CATS[id][0].toLowerCase().indexOf(q) >= 0) ? '' : 'none';
+      });
+    });
+    sidebar.insertBefore(box, document.getElementById('set_nav_' + winId + '_home') || firstBtn);
+  }
+
+  /* Domů: přehled uživatele, zařízení a rychlé karty kategorií. */
+  function renderHome(winId, body) {
+    var s = sys();
+    var user = s.user || {};
+    var name = user.name || 'Admin';
+    var pc = user.pcName || 'DESKTOP-WIN11PRO';
+    var account = (s.microsoftAccount && s.microsoftAccount.username)
+      ? 'Účet Microsoft: ' + s.microsoftAccount.username : 'Místní účet';
+    var quick = [
+      ['system', 'Displej, zvuk, oznámení, napájení a úložiště.'],
+      ['personalization', 'Pozadí, barvy, motivy, Start a hlavní panel.'],
+      ['apps', 'Nainstalované aplikace a výchozí programy.'],
+      ['accounts', 'Vaše informace, e-mail a možnosti přihlášení.'],
+      ['privacy', 'Oprávnění aplikací, zabezpečení a OneDrive.'],
+      ['update', 'Aktualizace systému a volitelné aktualizace.']
+    ];
+    body.innerHTML =
+      '<div class="v157-home" data-v157-home="1">' +
+        '<h2 class="text-lg font-bold mb-4">Domů</h2>' +
+        '<div class="p-5 rounded-xl win-card border flex flex-wrap items-center gap-4">' +
+          (user.avatar
+            ? '<img src="' + esc(user.avatar) + '" alt="" onerror="this.style.display=\'none\'" ' +
+              'class="w-16 h-16 rounded-full object-cover bg-blue-600">'
+            : '') +
+          '<div class="min-w-0 flex-1">' +
+            '<div class="font-bold text-base">' + esc(name) + '</div>' +
+            '<div class="text-xs opacity-70">' + esc(account) + '</div>' +
+            '<div class="text-xs opacity-70">' + esc(pc) + '</div>' +
+          '</div>' +
+          '<button type="button" class="px-3.5 py-1.5 rounded-lg win-card border text-xs font-semibold" ' +
+            'onclick="openApp(\'settings\', {tab:\'accounts\'})">Nastavení účtu</button>' +
+        '</div>' +
+        '<div class="p-5 rounded-xl win-card border mt-3 flex flex-wrap items-center gap-4">' +
+          '<img src="' + ICON('windows-11') + '" alt="" onerror="this.style.display=\'none\'" class="w-11 h-11">' +
+          '<div class="min-w-0 flex-1">' +
+            '<div class="font-bold text-sm">' + esc(pc) + '</div>' +
+            '<div class="text-xs opacity-70">Windows 11 Pro 25H2 • ' +
+              (isDark() ? 'Tmavý režim' : 'Světlý režim') + '</div>' +
+          '</div>' +
+          '<button type="button" class="px-3.5 py-1.5 rounded-lg accent-bg text-xs font-semibold" ' +
+            'onclick="openApp(\'settings\', {tab:\'update\'})">Vyhledat aktualizace</button>' +
+        '</div>' +
+        '<div class="v157-home-grid">' +
+          quick.map(function (q) {
+            var c = CATS[q[0]];
+            return '<button type="button" class="v157-home-card win-card border hover:bg-slate-500/10 transition" ' +
+              'onclick="openApp(\'settings\', {tab:\'' + q[0] + '\'})">' +
+              '<img src="' + ICON(c[1]) + '" alt="" onerror="this.style.display=\'none\'">' +
+              '<span style="opacity:1"><b>' + esc(c[0]) + '</b><span>' + esc(q[1]) + '</span></span>' +
+              '</button>';
+          }).join('') +
+        '</div>' +
+      '</div>';
+  }
+
+  /* Úklid těla: nadpisy Novinky/Vylepšení v*, přípony (v14), duplicitní
+     navigace a duplicitní Možnosti přihlášení. Ovládací prvky zůstávají. */
+  function cleanSettingsBody(winId, body, tab) {
+    if (!body) return;
+    /* 1) nadpisy verzí: „Novinky v12 – motivy…“ -> „Motivy…“, samotné
+          „Novinky v12:“ / „Vylepšení v11:“ pryč, „… (v14)“ -> bez přípony */
+    all(body, 'h1,h2,h3,h4,b,strong,span,div').forEach(function (el) {
+      if (!el.isConnected || el.children.length) return;
+      if (el.closest('[data-v157-home], button')) return;
+      var t = text(el);
+      if (!t || t.length > 90) return;
+      var m = t.match(/^(?:Novinky|Vylepšení)\s+v\d+\s*(?:[–—-]\s*(.+))?:?$/i);
+      /* jen skutečné nadpisy sekcí, ne názvy aplikací v seznamu Aplikace */
+      var headingLike = /^(H[1-4]|B|STRONG)$/.test(el.tagName) ||
+        (el.parentElement && el.parentElement.querySelector('button,input,select,textarea'));
+      if (m && headingLike) {
+        if (m[1]) {
+          var rest = m[1].trim();
+          el.textContent = rest.charAt(0).toUpperCase() + rest.slice(1);
+        } else {
+          el.remove();
+        }
+        return;
+      }
+      if (/\s*\(v\d+(?:\.\d+)*\)\s*$/.test(t) && /^(H[1-4]|B|STRONG)$/.test(el.tagName)) {
+        el.textContent = t.replace(/\s*\(v\d+(?:\.\d+)*\)\s*$/, '');
+      }
+    });
+    /* 2) duplicitní navigace kategorií uvnitř těla (mimo Domů karty) */
+    all(body, 'div,nav,section').forEach(function (el) {
+      if (!el.isConnected || el.closest('[data-v157-home],[data-v15-panel]')) return;
+      var btns = all(el, 'button').filter(function (b) {
+        var oc = b.getAttribute('onclick') || '';
+        return /openApp\(\s*'settings'/.test(oc) && /tab\s*:/.test(oc);
+      });
+      var labels = {};
+      btns.forEach(function (b) { labels[text(b)] = true; });
+      var catHits = CAT_ORDER.filter(function (id) { return labels[CATS[id][0]]; }).length;
+      /* jen kompaktní lišta/seznam kategorií, ne celá stránka s obsahem */
+      if (catHits >= 4 && el.querySelectorAll('input,select,textarea').length === 0 &&
+          text(el).length < 400 && el !== body) {
+        el.remove();
+      }
+    });
+    /* 3) Možnosti přihlášení: jen jednou a jen v Účtech */
+    var signInCards = [];
+    all(body, 'h2,h3,h4,.bk-card-t').forEach(function (h) {
+      if (text(h) !== 'Možnosti přihlášení') return;
+      var card = h.closest('.bk-card, .win-card, [id^="signin_section_"]') ||
+        (h.parentElement && h.parentElement !== body ? h.parentElement : null);
+      if (card && card !== body && signInCards.indexOf(card) < 0) signInCards.push(card);
+    });
+    if (signInCards.length) {
+      /* platí karta s Windows Hello (#bl-settings), ostatní jsou duplicity */
+      var keeper = null;
+      signInCards.forEach(function (c) { if (c.id === 'bl-settings') keeper = c; });
+      if (!keeper) keeper = signInCards[0];
+      signInCards.forEach(function (c) {
+        if (tab !== 'accounts' || c !== keeper) c.remove();
+      });
+    }
+    /* nadpis stránky podle pravého názvu kategorie */
+    if (CATS[tab]) {
+      var h2 = body.querySelector(':scope > h2, h2');
+      if (h2 && !h2.closest('[data-v157-home]') && text(h2) !== CATS[tab][0] &&
+          /^(Systém|Bluetooth|Síť|Přizpůsobení|Aplikace|Účty|Čas|Hraní|Usnadnění|Zabezpečení|Soukromí|Windows Update|Domů)/.test(text(h2))) {
+        h2.textContent = CATS[tab][0];
+      }
+    }
+  }
+
+  function afterSettingsTab(winId, tab) {
+    var body = document.getElementById('set_body_' + winId);
+    if (body) {
+      body.dataset.v157Tab = tab;
+      if (tab === 'home') renderHome(winId, body);
+      else cleanSettingsBody(winId, body, tab);
+    }
+    enhanceSettingsNav(winId);
+  }
+
+  function scanSettings() {
+    all(document, '[id^="set_body_"]').forEach(function (body) {
+      var winId = body.id.slice('set_body_'.length);
+      var tab = currentTab[winId];
+      if (!tab) {
+        /* okno otevřené před načtením modulu: kategorii poznáme z aktivního tlačítka */
+        var active = document.querySelector('[id^="set_nav_' + winId + '_"].accent-bg');
+        tab = active ? active.id.slice(('set_nav_' + winId + '_').length) : 'home';
+        currentTab[winId] = tab;
+        body.dataset.v157Tab = tab;
+      }
+      enhanceSettingsNav(winId);
+      if (tab === 'home') {
+        if (!body.querySelector('[data-v157-home]')) renderHome(winId, body);
+      } else {
+        cleanSettingsBody(winId, body, tab);
+      }
+    });
+  }
+
+  /* Obaly: Domů jako výchozí, zadaný tab se respektuje. renderSettingsTab
+     se volá vždy (i pro 'home'), aby __v1551nav zapsal historii a modul 97
+     deduplikaci/scroll; obsah Domů pak přepíše tělo. */
+  try {
+    if (typeof renderSettingsApp === 'function') {
+      var origSettingsApp = renderSettingsApp;
+      renderSettingsApp = function (winObj, container) {
+        try {
+          if (winObj && winObj.params && !winObj.params.tab) winObj.params.tab = 'home';
+        } catch (e) {}
+        var r = origSettingsApp(winObj, container);
+        try {
+          currentTab[winObj.winId] = (winObj.params && winObj.params.tab) || 'home';
+          afterSettingsTab(winObj.winId, currentTab[winObj.winId]);
+        } catch (e) {}
+        return r;
+      };
+    }
+  } catch (e) {}
+  try {
+    if (typeof renderSettingsTab === 'function') {
+      var origSettingsTab = renderSettingsTab;
+      renderSettingsTab = function (winId, tab, focusApp) {
+        tab = tab || 'home';
+        currentTab[winId] = tab;
+        var r = origSettingsTab(winId, tab, focusApp);
+        try { afterSettingsTab(winId, tab); } catch (e) {}
+        return r;
+      };
+    }
+  } catch (e) {}
+
+  /* ================= PRŮZKUMNÍK ================= */
+  /* Ověřené Fluent ikony (HTTP 200): home, desktop, documents, download,
+     picture, musical-notes, video, workstation, trash. */
+  var EXP_ICONS = {
+    'Rychlý přístup': 'home',
+    'Domů': 'home',
+    'Plocha': 'desktop',
+    'Dokumenty': 'documents',
+    'Stažené soubory': 'download',
+    'Obrázky': 'picture',
+    'Hudba': 'musical-notes',
+    'Videa': 'video',
+    'Tento počítač': 'workstation',
+    'Koš': 'trash'
+  };
+
+  function cleanExplorerNav(root) {
+    var nav = root.querySelector('[id^="exp_nav_"]');
+    if (!nav) return;
+    nav.style.width = '208px';
+    nav.style.minWidth = '208px';
+    nav.style.flex = '0 0 208px';
+    all(nav, 'button').forEach(function (btn) {
+      var label = text(btn);
+      var oc = btn.getAttribute('onclick') || '';
+      /* System32 nepatří do běžné navigace (složka dál existuje jinde) */
+      if (label === 'System32' || /explorerNavigate\([^)]*'System32'\)/.test(oc)) {
+        var wrap = btn.parentElement;
+        btn.remove();
+        if (wrap && wrap !== nav && !wrap.querySelector('button')) wrap.remove();
+        return;
+      }
+      var iconName = EXP_ICONS[label];
+      if (!iconName) return;
+      btn.title = label;
+      var img = btn.querySelector('img');
+      if (!img) {
+        /* emoji/textová ikona -> Fluent obrázek */
+        var firstSpan = btn.querySelector('span');
+        img = document.createElement('img');
+        img.alt = '';
+        img.onerror = function () { img.style.display = 'none'; };
+        if (firstSpan && text(firstSpan) !== label) firstSpan.replaceWith(img);
+        else btn.insertBefore(img, btn.firstChild);
+      }
+      var want = ICON(iconName);
+      if (img.getAttribute('src') !== want) img.src = want;
+      img.style.display = '';
+      all(btn, 'span').forEach(function (span) {
+        span.classList.remove('truncate');
+        if (text(span) === label) span.style.whiteSpace = 'nowrap';
+      });
+    });
+  }
+
+  function cleanExplorerGrid(root) {
+    var grid = root.querySelector('[id^="exp_grid_"]');
+    if (!grid) return;
+    var hasItems = !!grid.querySelector('[data-exp-item]');
+    /* chybový banner o záložních souborech nevypadá jako pravý Průzkumník */
+    all(grid, 'div').forEach(function (el) {
+      if (!el.isConnected || el.children.length) return;
+      var t = text(el);
+      if (!/Zálo(žní|hované) soubory se nepodařilo načíst/.test(t)) return;
+      if (hasItems) {
+        var banner = el.closest('.rounded-lg, .border') || el;
+        if (banner !== grid) banner.remove(); else el.remove();
+      } else {
+        el.textContent = 'Tato složka je prázdná.';
+      }
+    });
+  }
+
+  /* Příkazová lišta: jeden řádek, přebytek do nabídky „…“. */
+  function fitCommandBar(root, winId) {
+    var bar = null;
+    all(root, ':scope > div').forEach(function (div) {
+      if (!bar && div.querySelector('[data-exp-cmd]')) bar = div;
+    });
+    if (!bar) return;
+    bar.classList.add('v157-cmdbar');
+    var more = bar.querySelector('.v157-overflow');
+    if (!more) {
+      more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'v157-overflow px-2.5 py-1.5 rounded-lg hover:bg-slate-500/15';
+      more.textContent = '…';
+      more.title = 'Další příkazy';
+      more.style.display = 'none';
+      more.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+      more.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var hidden = all(bar, '[data-v157-cmd-hidden="1"]');
+        if (!hidden.length) return;
+        var items = hidden.map(function (el) {
+          return {
+            label: text(el) || el.title || 'Příkaz',
+            action: function () {
+              var target = el.tagName === 'LABEL' ? (el.querySelector('input') || el) : el;
+              target.click();
+            }
+          };
+        });
+        try {
+          if (typeof showContextMenu === 'function') showContextMenu(e.clientX, e.clientY, items);
+        } catch (err) {}
+      });
+      bar.appendChild(more);
+    }
+    var key = bar.clientWidth + ':' + bar.children.length;
+    if (bar.dataset.v157FitKey === key && bar.dataset.v157Fitted) return;
+    /* reset předchozího skrytí a nové měření */
+    all(bar, '[data-v157-cmd-hidden="1"]').forEach(function (el) {
+      el.removeAttribute('data-v157-cmd-hidden');
+      el.style.display = '';
+    });
+    more.style.display = 'none';
+    if (!bar.clientWidth) return;
+    var guard = 0;
+    while (bar.scrollWidth > bar.clientWidth + 2 && guard++ < 24) {
+      var candidates = Array.prototype.slice.call(bar.children).filter(function (el) {
+        if (el === more || el.dataset.v157CmdHidden) return false;
+        if (el.classList && el.classList.contains('hidden')) return false;
+        if (el.style.display === 'none') return false;
+        /* Nový (první akcentované tlačítko) nikdy neschováváme */
+        if (el.querySelector && el.querySelector('button.accent-bg')) return false;
+        if (el.classList && el.classList.contains('accent-bg')) return false;
+        return el.tagName === 'BUTTON' || el.tagName === 'LABEL';
+      });
+      if (candidates.length <= 2) break;
+      var last = candidates[candidates.length - 1];
+      last.dataset.v157CmdHidden = '1';
+      last.style.display = 'none';
+      more.style.display = '';
+    }
+    /* oddělovače bez sousedů pryč z dohledu */
+    Array.prototype.slice.call(bar.children).forEach(function (el) {
+      if (el.tagName === 'DIV' && !el.querySelector('button,label,input') &&
+          el.className.indexOf('w-px') >= 0) {
+        var prev = el.previousElementSibling, next = el.nextElementSibling;
+        var prevVisible = prev && prev.style.display !== 'none' && !prev.classList.contains('hidden');
+        var nextVisible = next && next.style.display !== 'none' && !next.classList.contains('hidden');
+        el.style.display = (prevVisible && nextVisible) ? '' : 'none';
+      }
+    });
+    bar.dataset.v157FitKey = key;
+    bar.dataset.v157Fitted = '1';
+  }
+
+  function scanExplorer() {
+    all(document, '[id^="exp_root_"]').forEach(function (root) {
+      var winId = root.id.slice('exp_root_'.length);
+      try { cleanExplorerNav(root); } catch (e) {}
+      try { cleanExplorerGrid(root); } catch (e) {}
+      try { fitCommandBar(root, winId); } catch (e) {}
+    });
+  }
+
+  try {
+    if (typeof refreshExplorer === 'function') {
+      var origRefreshExplorer = refreshExplorer;
+      refreshExplorer = function (winId) {
+        var r = origRefreshExplorer(winId);
+        var done = function () { try { scanExplorer(); } catch (e) {} };
+        if (r && typeof r.then === 'function') r.then(done, done);
+        setTimeout(done, 60);
+        return r;
+      };
+    }
+  } catch (e) {}
+  try {
+    if (typeof renderExplorerApp === 'function') {
+      var origExplorerApp = renderExplorerApp;
+      renderExplorerApp = function (winObj, container) {
+        var r = origExplorerApp(winObj, container);
+        setTimeout(scanExplorer, 0);
+        setTimeout(scanExplorer, 350);
+        return r;
+      };
+    }
+  } catch (e) {}
+
+  /* ================= MICROSOFT STORE ================= */
+  function storeStyle(doc) {
+    if (!doc || !doc.head || doc.getElementById('v157-store-style')) return;
+    var style = doc.createElement('style');
+    style.id = 'v157-store-style';
+    style.textContent = [
+      /* levá navigace: popisky se neořezávají */
+      'body>aside:first-of-type{width:96px!important;flex:0 0 96px!important}',
+      '.nav-btn{width:80px!important;white-space:normal!important}',
+      '.nav-btn span{white-space:normal!important;overflow:visible!important;' +
+        'text-overflow:clip!important;line-height:1.2;text-align:center}',
+      /* počet načtených aplikací a štítek GitHub Web nejsou součást Storu */
+      '#catalogStatus{display:none!important}',
+      /* náhled karty jako pravý Store */
+      '.v157-card-preview{height:92px;border-radius:12px;display:flex;align-items:center;' +
+        'justify-content:center;overflow:hidden}',
+      '.v157-card-preview img{width:56px;height:56px;object-fit:contain;' +
+        'filter:drop-shadow(0 6px 14px rgba(0,0,0,.35))}',
+      '.v157-card-meta{display:flex;align-items:center;gap:6px;font-size:11px}',
+      '.v157-card-meta .v157-stars{color:#f59e0b;letter-spacing:1px}',
+      '.v157-card-meta .v157-price{margin-left:auto;font-weight:600}'
+    ].join('\n');
+    doc.head.appendChild(style);
+  }
+
+  function syncStoreFrame(frame) {
+    var dark = isDark();
+    frame.style.background = dark ? '#1c1c1c' : '#f3f5f9';
+    var doc = null;
+    try { doc = frame.contentDocument; } catch (e) { doc = null; }
+    if (!doc || !doc.documentElement || !doc.body) return;
+    storeStyle(doc);
+    /* režim podle systému, i při přepnutí za běhu */
+    var html = doc.documentElement;
+    html.classList.toggle('dark', dark);
+    html.classList.toggle('light', !dark);
+    var themeIcon = doc.getElementById('themeIcon');
+    if (themeIcon) themeIcon.textContent = dark ? '☀️' : '🌙';
+    /* přepínač uvnitř Storu by systémový režim stejně přebil – schovat */
+    var themeBtn = doc.getElementById('themeQuickBtn');
+    if (themeBtn) themeBtn.style.display = 'none';
+    try { doc.defaultView.localStorage.setItem('win_store_theme', dark ? 'dark' : 'light'); } catch (e) {}
+
+    /* „GitHub Web“ pryč: štítek v hlavičce i případná karta/položka katalogu */
+    all(doc, 'span,div,button,h3').forEach(function (el) {
+      if (!el.isConnected) return;
+      var t = text(el);
+      if (t !== 'GitHub Web') return;
+      var card = el.closest('.group.cursor-pointer, [onclick*="openAppDetail"]');
+      if (card && el.tagName === 'H3') card.remove();
+      else if (!el.children.length) el.remove();
+    });
+    /* text „Načteno … aplikací“ pryč (kdekoli v iframe) */
+    all(doc, 'span,div,p').forEach(function (el) {
+      if (!el.isConnected || el.children.length) return;
+      if (/^Načteno\s+\d+(\s+z\s+\d+)?\s+(aplikací|komunitních)/.test(text(el))) {
+        var host = el.closest('#catalogStatus') || el;
+        host.style.display = 'none';
+      }
+    });
+
+    /* karty: gradientní náhled s ikonou + hodnocení a cena */
+    all(doc, '#mainView .group.cursor-pointer').forEach(function (card) {
+      if (card.dataset.v157Card) return;
+      var titleEl = card.querySelector('h3');
+      var name = titleEl ? text(titleEl) : '';
+      if (!name || name === 'GitHub Web') return;
+      card.dataset.v157Card = '1';
+      var iconImg = card.querySelector('img');
+      var hue = hashOf(name) % 360;
+      var preview = doc.createElement('div');
+      preview.className = 'v157-card-preview';
+      preview.style.background =
+        'linear-gradient(135deg,hsl(' + hue + ',72%,42%),hsl(' + ((hue + 55) % 360) + ',78%,58%))';
+      if (iconImg && iconImg.getAttribute('src')) {
+        var pImg = doc.createElement('img');
+        pImg.src = iconImg.getAttribute('src');
+        pImg.alt = '';
+        pImg.onerror = function () { pImg.style.display = 'none'; };
+        preview.appendChild(pImg);
+      }
+      card.insertBefore(preview, card.firstChild);
+      var rating = (3.8 + (hashOf(name + '#r') % 12) / 10).toFixed(1).replace('.', ',');
+      var votes = 40 + (hashOf(name + '#v') % 2400);
+      var meta = doc.createElement('div');
+      meta.className = 'v157-card-meta win-muted';
+      meta.innerHTML = '<span class="v157-stars">★★★★★</span><span>' + rating +
+        ' (' + votes.toLocaleString('cs-CZ') + ')</span><span class="v157-price">Zdarma</span>';
+      var footer = card.lastElementChild;
+      if (footer && footer !== preview) card.insertBefore(meta, footer);
+      else card.appendChild(meta);
+    });
+  }
+
+  function scanStore() {
+    all(document, 'iframe[title="Microsoft Store"]').forEach(function (frame) {
+      if (!frame.dataset.v157Load) {
+        frame.dataset.v157Load = '1';
+        frame.addEventListener('load', function () {
+          setTimeout(function () { try { syncStoreFrame(frame); } catch (e) {} }, 60);
+        });
+      }
+      try { syncStoreFrame(frame); } catch (e) {}
+    });
+  }
+
+  try {
+    if (typeof renderStoreApp === 'function') {
+      var origStoreApp = renderStoreApp;
+      renderStoreApp = function (winObj, container) {
+        var r = origStoreApp(winObj, container);
+        setTimeout(scanStore, 0);
+        return r;
+      };
+    }
+  } catch (e) {}
+  /* přepnutí režimu systému -> Store hned, ne až intervalem */
+  try {
+    if (typeof applySystemAppearance === 'function') {
+      var origAppearance = applySystemAppearance;
+      applySystemAppearance = function () {
+        var r = origAppearance.apply(this, arguments);
+        try { scanStore(); } catch (e) {}
+        return r;
+      };
+    }
+  } catch (e) {}
+
+  /* ================= běh ================= */
+  function scan() {
+    ensureStyles();
+    try { scanSettings(); } catch (e) {}
+    try { scanExplorer(); } catch (e) {}
+    try { scanStore(); } catch (e) {}
+  }
+  scan();
+  setInterval(scan, 700);
+
+  window.__v157ses.scan = scan;
+  window.__v157ses.currentTab = function (winId) { return currentTab[winId]; };
+  window.__v157ses.categories = CAT_ORDER.slice();
+})();
+
+</script>
+<script>
+/* v15.7 – opravy aplikací Word / Excel / PowerPoint / prohlížeče / Outlook / Teams.
+   Aditivní modul: běží po všech ostatních (vč. __v156), nic nepřepisuje v základu.
+   Panel [data-v15-panel] a lišty .v14-bar/.bh-bar/.bh-ms-bar neřeší (jiný modul). */
+(function () {
+  'use strict';
+  if (window.__v157apps) return;
+
+  /* ---------- pomocné ---------- */
+  function q(root, sel) { try { return root.querySelector(sel); } catch (e) { return null; } }
+  function qa(root, sel) { try { return Array.prototype.slice.call(root.querySelectorAll(sel)); } catch (e) { return []; } }
+  function txt(el) { return el ? (el.textContent || '').replace(/\s+/g, ' ').trim() : ''; }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function el(tag, cls, html) { var d = document.createElement(tag); if (cls) d.className = cls; if (html != null) d.innerHTML = html; return d; }
+
+  var ICONS = {
+    back: '<path d="M15 5l-7 7 7 7"/>',
+    fwd: '<path d="M9 5l7 7-7 7"/>',
+    reload: '<path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v5h-5"/>',
+    home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/>',
+    star: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/>',
+    history: '<path d="M4 12a8 8 0 1 1 2.3 5.6M4 21v-5h5"/><path d="M12 8v4l3 2"/>',
+    bookmark: '<path d="M7 4h10v16l-5-3.6L7 20z"/>',
+    download: '<path d="M12 4v10m0 0l-4-4m4 4l4-4"/><path d="M4 19h16"/>',
+    gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',
+    dots: '<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/>',
+    news: '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M7 9h7M7 13h10M7 16h10"/>',
+    weather: '<circle cx="8" cy="8" r="3.4"/><path d="M8 2v2M2 8h2M4 4l1.4 1.4M12 4L10.6 5.4"/><path d="M10 20h8a3.5 3.5 0 0 0 .6-6.9A5 5 0 0 0 9.4 15 3 3 0 0 0 10 20z"/>',
+    book: '<path d="M5 4h13v16H5z"/><path d="M5 4v16M9 8h6M9 12h6"/>',
+    help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5A2.6 2.6 0 1 1 12 12.4V14"/><circle cx="12" cy="17.2" r="1" fill="currentColor" stroke="none"/>',
+    bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 3h-15z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/>',
+    chat: '<path d="M4 5h16v11H9l-5 4z"/>',
+    team: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 20c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="17" cy="9.5" r="2.6"/><path d="M16.5 15.2c2.3.2 3.7 1.9 4.1 4.3"/>',
+    calendar: '<rect x="4" y="6" width="16" height="14" rx="2"/><path d="M4 10h16M8 3v5M16 3v5"/>',
+    call: '<path d="M5 4h4l1.5 5L8 11a13 13 0 0 0 5 5l2-2.5 5 1.5v4a2 2 0 0 1-2.2 2A17.5 17.5 0 0 1 3 6.2 2 2 0 0 1 5 4z"/>',
+    files: '<path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/>'
+  };
+  function icon(name, size) {
+    return '<svg width="' + (size || 18) + '" height="' + (size || 18) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block">' + (ICONS[name] || '') + '</svg>';
+  }
+
+  /* ---------- CSS ---------- */
+  var css = [
+    '.v157-nox{overflow-x:hidden!important;max-width:100%}',
+    /* Word */
+    '.v157-word-scroll{overflow-x:hidden!important;background:rgba(100,116,139,.18)!important}',
+    '.v157-word-page{background:#fff!important;color:#111827!important;box-shadow:0 10px 34px rgba(15,23,42,.35),0 2px 8px rgba(15,23,42,.22)!important;border-radius:2px;flex:0 1 auto;margin:0 auto}',
+    /* Excel */
+    '.v157-xl-wrap{overflow-x:hidden!important}',
+    '.v157-xl-table{width:100%;table-layout:fixed;border-collapse:collapse}',
+    '.v157-xl-table th,.v157-xl-table td{overflow:hidden}',
+    '.v157-xl-table td input{min-width:0!important;width:100%;box-sizing:border-box}',
+    '.v157-xl-fontsel{height:28px;border-radius:6px;border:1px solid rgba(128,128,128,.45);background:rgba(128,128,128,.08);color:inherit;font-size:12px;padding:0 4px}',
+    '.v157-swatch{appearance:none;-webkit-appearance:none;width:30px!important;height:20px!important;padding:0;border:1px solid rgba(100,116,139,.55);border-radius:4px;background:none;cursor:pointer}',
+    '.v157-swatch::-webkit-color-swatch-wrapper{padding:1px}',
+    '.v157-swatch::-webkit-color-swatch{border:none;border-radius:3px}',
+    '.v157-swatch::-moz-color-swatch{border:none;border-radius:3px}',
+    '.v157-xl-on{background:rgba(16,124,65,.18)!important;border-color:rgba(16,124,65,.55)!important}',
+    /* PowerPoint */
+    '.v157-ppt-main{min-width:0!important;overflow-x:hidden!important}',
+    '.v157-ppt-stagewrap{width:min(100%,1120px);margin:0 auto}',
+    '.v157-ppt-stage{width:100%!important;aspect-ratio:16/9}',
+    '.v157-ppt-thumb{overflow:hidden}',
+    '.v157-ppt-thumb .v157-thumb-title{font-size:12px!important;line-height:1.25!important;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}',
+    '.v157-ppt-thumb .v157-thumb-sub{font-size:9.5px!important;line-height:1.35!important;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}',
+    /* Prohlížeč */
+    '.v157-br-addr{position:relative;flex-wrap:nowrap;overflow:visible}',
+    '.v157-br-addr input{min-width:0}',
+    '.v157-iconbtn{display:inline-flex!important;align-items:center;justify-content:center;width:36px;height:34px;padding:0!important;border-radius:99px!important;flex:0 0 auto}',
+    '.v157-br-menu{position:absolute;right:8px;top:calc(100% + 4px);z-index:60;min-width:250px;max-width:min(320px,92vw);padding:6px;border-radius:12px;background:var(--win-card,#fff);color:inherit;box-shadow:0 14px 40px rgba(15,23,42,.32);border:1px solid rgba(128,128,128,.35)}',
+    '.v157-br-menu[hidden]{display:none}',
+    '.v157-br-menu button{display:flex;width:100%;text-align:left;align-items:center;gap:9px;padding:8px 10px;border:0;background:transparent;color:inherit;border-radius:8px;font-size:12.5px;cursor:pointer}',
+    '.v157-br-menu button:hover{background:rgba(100,116,139,.16)}',
+    '.v157-home-hero{width:100%;max-width:1060px;margin:6px auto 18px;text-align:center}',
+    '.v157-home-search{display:flex;align-items:center;gap:9px;max-width:640px;margin:16px auto 20px;padding:11px 18px;border-radius:99px;border:1px solid rgba(128,128,128,.4);background:rgba(255,255,255,.75);box-shadow:0 4px 18px rgba(15,23,42,.12);color:#334155}',
+    '.v157-home-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:inherit;font-size:14px}',
+    '.v157-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:10px;width:100%}',
+    '.v157-tile{display:flex;flex-direction:column;align-items:center;gap:7px;padding:14px 6px;border-radius:14px;border:1px solid rgba(128,128,128,.28);background:rgba(128,128,128,.07);color:inherit;cursor:pointer;font-size:12px;font-weight:600}',
+    '.v157-tile:hover{background:rgba(59,130,246,.16)}',
+    '.v157-news{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;width:100%;max-width:1060px;margin:0 auto 16px;text-align:left}',
+    '.v157-news .bk-card{cursor:pointer}',
+    /* Outlook */
+    '.v157-ol-main{min-width:0!important;overflow-x:hidden!important}',
+    /* Teams */
+    '.v157-teams-rail{flex:0 0 70px;width:70px;display:flex;flex-direction:column;align-items:stretch;gap:2px;padding:8px 4px;background:rgba(98,100,167,.10);border-right:1px solid rgba(128,128,128,.25);overflow-y:auto;overflow-x:hidden}',
+    '.v157-teams-rail button{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 2px;border:0;background:transparent;color:inherit;border-radius:10px;font-size:10.5px;cursor:pointer;opacity:.78}',
+    '.v157-teams-rail button:hover{background:rgba(98,100,167,.16);opacity:1}',
+    '.v157-teams-rail button.on{opacity:1;font-weight:700;color:#6264a7}',
+    '.v157-teams-rail button.on:before{content:"";position:absolute;left:-4px;top:8px;bottom:8px;width:3px;border-radius:3px;background:#6264a7}',
+    '.v157-teams-view{flex:1;min-width:0;overflow-y:auto;overflow-x:hidden;padding:16px 18px}',
+    '.v157-teams-view h3{margin:0 0 4px;font-size:17px}',
+    '.v157-teams-view .v157-sub{opacity:.65;font-size:12px;margin-bottom:14px}',
+    '.v157-teams-actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px}',
+    '.v157-teams-actions button{padding:8px 14px;border-radius:8px;border:1px solid rgba(128,128,128,.4);background:rgba(98,100,167,.14);color:inherit;font-weight:600;font-size:12.5px;cursor:pointer}',
+    '.v157-teams-actions button:hover{background:rgba(98,100,167,.26)}'
+  ].join('\n');
+  if (!document.getElementById('v157-apps-css')) {
+    var st = el('style'); st.id = 'v157-apps-css'; st.textContent = css;
+    (document.head || document.documentElement).appendChild(st);
+  }
+
+  /* Stav modulu (přežije překreslení okna) */
+  var xlFont = {};      // winId|ref -> {family,size}
+  var xlExtra = {};     // winId|ref -> hodnota buněk I–P
+  var brMenuItems = {}; // winId -> [{label,onclick}]
+  var teamsView = {};   // winId -> view
+
+  /* ---------- duplicitní pás karet ----------
+     Nativní pás aplikace (.bd-ribbon-tab, přepíná obsah přes bd.officeTab) zůstává,
+     odstraňuje se přidaný řádek .v156-ribbon-tabs z modulu v15.6. */
+  function dedupeRibbon(content) {
+    if (!q(content, '.bd-ribbon-tab')) return;
+    qa(content, '.v156-ribbon-tabs').forEach(function (n) { n.remove(); });
+  }
+
+  /* ---------- Word ---------- */
+  function fixWord(content, winId) {
+    dedupeRibbon(content);
+    var ed = q(content, '[id^="bd_word_ed_"]') || q(content, '[contenteditable="true"]');
+    if (!ed) return;
+    ed.classList.add('v157-word-page');
+    if (ed.parentElement) ed.parentElement.classList.add('v157-word-scroll');
+    function recount() {
+      var text = (ed.innerText || ed.textContent || '').replace(/\u00a0/g, ' ');
+      var words = (text.match(/\S+/g) || []).length;
+      var paras = qa(ed, 'p,h1,h2,h3,h4,li,blockquote').length || text.split(/\n+/).filter(function (s) { return s.trim(); }).length;
+      var chars = text.replace(/\s+/g, ' ').trim().length;
+      var mins = words ? Math.max(1, Math.round(words / 200)) : 0;
+      qa(content, 'div,span,p').forEach(function (n) {
+        if (n.children.length) return;
+        var t = txt(n);
+        if (/^Slov:\s*\d+/.test(t)) {
+          n.textContent = /Odstavc/.test(t)
+            ? 'Slov: ' + words + ' · Odstavců: ' + paras + ' · Znaků: ' + chars + ' · Odhad čtení: ' + mins + ' min'
+            : 'Slov: ' + words + ' · Znaků: ' + chars;
+        }
+      });
+      var cnt = q(content, '[id^="bd_word_count_"]');
+      if (cnt) cnt.textContent = words + ' slov';
+    }
+    if (!ed.dataset.v157stats) {
+      ed.dataset.v157stats = '1';
+      ed.addEventListener('input', recount);
+    }
+    recount();
+  }
+
+  /* ---------- Excel ---------- */
+  function xlSelectedRef(content, winId) {
+    var fx = q(content, '#bd_xl_fx_' + winId);
+    if (fx && fx.parentElement) {
+      var badge = q(fx.parentElement, 'span');
+      if (badge && /^[A-Z]+\d+$/.test(txt(badge))) return txt(badge);
+    }
+    var sel = q(content, 'td.outline input');
+    if (sel && sel.id) { var m = sel.id.match(/_([A-Z]+\d+)$/); if (m) return m[1]; }
+    return 'A1';
+  }
+  function fixExcel(content, winId) {
+    dedupeRibbon(content);
+    var table = q(content, 'table');
+    if (!table) return;
+    table.classList.add('v157-xl-table');
+    var wrap = table.parentElement;
+    if (wrap) wrap.classList.add('v157-xl-wrap');
+
+    /* sloupce I–P (klon sloupce H, stejné handlery bd.xl*) */
+    var headRow = q(table, 'thead tr');
+    var bodyRows = qa(table, 'tbody tr');
+    if (headRow && bodyRows.length && !q(table, '[data-v157-col="I"]')) {
+      var letters = ['I', 'J', 'K', 'L', 'M', 'N', 'O', 'P'];
+      letters.forEach(function (L) {
+        var th = el('th', 'win-card border py-1 font-semibold sticky top-0', L);
+        th.setAttribute('data-v157-col', L);
+        headRow.appendChild(th);
+        bodyRows.forEach(function (tr, ri) {
+          var ref = L + (ri + 1), href = 'H' + (ri + 1);
+          var td = el('td', 'border border-slate-400/25 p-0');
+          var input = el('input', 'w-full px-2 py-1 win-input focus:outline-none');
+          input.id = 'xl_' + winId + '_' + ref;
+          input.style.cssText = 'text-align:left;font-size:12px';
+          input.value = xlExtra[winId + '|' + ref] || '';
+          input.setAttribute('onfocus', "bd.xlSelect('" + winId + "','" + ref + "',this)");
+          input.setAttribute('onchange', "bd.xlSet('" + winId + "','" + ref + "',this.value)");
+          input.setAttribute('onkeydown', "bd.xlKey(event,'" + winId + "','" + ref + "')");
+          input.addEventListener('change', function () { xlExtra[winId + '|' + ref] = input.value; });
+          td.appendChild(input);
+          tr.appendChild(td);
+          void href;
+        });
+      });
+    }
+    /* šířky: řádková hlavička pevná, ostatní sloupce rovnoměrně přes celou šířku */
+    var colgroup = q(table, 'colgroup.v157-cols');
+    if (!colgroup) {
+      colgroup = el('colgroup', 'v157-cols');
+      var n = headRow ? headRow.children.length : 17;
+      var html = '<col style="width:42px">';
+      for (var i = 1; i < n; i++) html += '<col>';
+      colgroup.innerHTML = html;
+      table.insertBefore(colgroup, table.firstChild);
+    }
+
+    /* písmo + velikost do pásu (před tlačítko Tučné), funkční na vybranou buňku */
+    var boldBtn = null, italicBtn = null;
+    qa(content, 'button.bd-rbtn').forEach(function (b) {
+      if ((b.title || '') === 'Tučné') boldBtn = b;
+      if ((b.title || '') === 'Kurzíva') italicBtn = b;
+    });
+    var ref = xlSelectedRef(content, winId);
+    var selInput = document.getElementById('xl_' + winId + '_' + ref);
+    if (boldBtn && boldBtn.parentElement && !q(content, '.v157-xl-fontsel')) {
+      var fam = el('select', 'v157-xl-fontsel');
+      fam.title = 'Písmo';
+      ['Calibri', 'Inter', 'Arial', 'Georgia', 'Times New Roman', 'Courier New'].forEach(function (f) {
+        var o = el('option', '', esc(f)); o.value = f; fam.appendChild(o);
+      });
+      var size = el('select', 'v157-xl-fontsel');
+      size.title = 'Velikost písma';
+      [9, 10, 11, 12, 14, 16, 18, 20, 24].forEach(function (s) {
+        var o = el('option', '', String(s)); o.value = String(s); size.appendChild(o);
+      });
+      size.style.width = '58px';
+      function applyFont(key, value) {
+        var r = xlSelectedRef(content, winId);
+        var k = winId + '|' + r;
+        xlFont[k] = xlFont[k] || {};
+        xlFont[k][key] = value;
+        var inp = document.getElementById('xl_' + winId + '_' + r);
+        if (inp) {
+          if (key === 'family') inp.style.fontFamily = value;
+          else inp.style.fontSize = value + 'px';
+        }
+        try { if (window.bd && bd.xlFormat) bd.xlFormat(winId, key === 'family' ? 'fontFamily' : 'fontSize', value); } catch (e) {}
+      }
+      fam.addEventListener('change', function () { applyFont('family', fam.value); });
+      size.addEventListener('change', function () { applyFont('size', size.value); });
+      boldBtn.parentElement.insertBefore(size, boldBtn);
+      boldBtn.parentElement.insertBefore(fam, size);
+    }
+    /* synchronizace selectů + stylu buňky podle vybrané buňky */
+    var saved = xlFont[winId + '|' + ref] || {};
+    var sels = qa(content, '.v157-xl-fontsel');
+    if (sels[0] && document.activeElement !== sels[0]) sels[0].value = saved.family || 'Calibri';
+    if (sels[1] && document.activeElement !== sels[1]) sels[1].value = saved.size || '12';
+    Object.keys(xlFont).forEach(function (k) {
+      var parts = k.split('|');
+      if (parts[0] !== winId) return;
+      var inp = document.getElementById('xl_' + winId + '_' + parts[1]);
+      if (!inp) return;
+      if (xlFont[k].family) inp.style.fontFamily = xlFont[k].family;
+      if (xlFont[k].size) inp.style.fontSize = xlFont[k].size + 'px';
+    });
+
+    /* B/I nesmí svítit jako vybrané, když buňka tučná/kurzíva není */
+    function syncToggle(btn, isOn) {
+      if (!btn) return;
+      btn.classList.remove('on');
+      btn.classList.toggle('v157-xl-on', !!isOn);
+      btn.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+    }
+    if (selInput) {
+      syncToggle(boldBtn, /^(bold|[6-9]00)$/.test(String(selInput.style.fontWeight || '')));
+      syncToggle(italicBtn, selInput.style.fontStyle === 'italic');
+    }
+    /* pravé vzorníky barev */
+    qa(content, 'input[type="color"]').forEach(function (inp) {
+      inp.classList.add('v157-swatch');
+      inp.classList.remove('w-6', 'h-6');
+    });
+  }
+
+  /* ---------- PowerPoint ---------- */
+  function fixPowerPoint(content, winId) {
+    dedupeRibbon(content);
+    var thumbs = qa(content, 'button[onclick*="pptSelect"]');
+    thumbs.forEach(function (t) {
+      t.classList.add('v157-ppt-thumb');
+      var slide = q(t, '[style*="aspect-ratio"]');
+      if (slide) {
+        var inner = slide.firstElementChild;
+        if (inner && inner.children.length) {
+          inner.children[0].classList.add('v157-thumb-title');
+          if (inner.children[1]) inner.children[1].classList.add('v157-thumb-sub');
+        }
+      }
+    });
+    /* hlavní plátno: existující 16:9 snímek roztáhnout, jinak vytvořit z náhledu */
+    var stage = null;
+    qa(content, '[style*="aspect-ratio"]').forEach(function (s) {
+      if (!stage && !s.closest('button')) stage = s;
+    });
+    if (stage) {
+      stage.classList.add('v157-ppt-stage');
+      var holder = stage.parentElement;
+      if (holder) holder.classList.add('v157-ppt-stagewrap');
+      var scroller = holder && holder.parentElement;
+      if (scroller) { scroller.classList.add('v157-ppt-main'); scroller.style.overflowX = 'hidden'; }
+    } else if (thumbs.length && !q(content, '.v157-ppt-stage')) {
+      var selThumb = thumbs.filter(function (t) { return q(t, '.ring-orange-500'); })[0] || thumbs[0];
+      var tSlide = q(selThumb, '[style*="aspect-ratio"]');
+      var notes = qa(content, 'textarea').filter(function (t) { return /Poznámky/.test(txt(t.parentElement)); })[0];
+      var main = notes ? notes.closest('div').parentElement : null;
+      if (tSlide && main) {
+        var wrap2 = el('div', 'v157-ppt-stagewrap');
+        var clone = tSlide.cloneNode(true);
+        clone.classList.add('v157-ppt-stage');
+        wrap2.appendChild(clone);
+        main.insertBefore(wrap2, main.firstChild);
+      }
+    }
+    qa(content, 'div').forEach(function (d) {
+      if (d.classList && d.classList.contains('flex-1') && d.classList.contains('flex')) d.classList.add('v157-ppt-main');
+    });
+    void winId;
+  }
+
+  /* ---------- prohlížeče ---------- */
+  var BR_LABELS = { 'Historie': 'history', 'Oblíbené': 'bookmark', 'Stahování': 'download', 'Nastavení': 'gear', 'Domů': 'home' };
+  function browserGo(winId, target) {
+    try { if (window.__batchK && __batchK.browserGo) { __batchK.browserGo(winId, target); return; } } catch (e) {}
+  }
+  function fixBrowser(content, winId, appId) {
+    var browser = q(content, '.bk-browser');
+    if (!browser) return;
+    var addr = q(browser, '.bk-addr');
+    if (!addr) return;
+    addr.classList.add('v157-br-addr');
+
+    /* extra řádek pod adresou (Edge Kolekce…, příp. obdoba u Chrome) -> do menu … */
+    qa(browser, ':scope > .bk-row').forEach(function (row) {
+      var items = brMenuItems[winId] || (brMenuItems[winId] = []);
+      qa(row, 'button').forEach(function (b) {
+        var label = txt(b), oc = b.getAttribute('onclick') || '';
+        if (label && !items.some(function (i) { return i.label === label; })) items.push({ label: label, onclick: oc });
+      });
+      row.remove();
+    });
+
+    /* textová tlačítka -> ikony (funkce/onlick zůstávají) */
+    qa(addr, 'button').forEach(function (b) {
+      if (b.dataset.v157icon || b.closest('.v157-br-menu') || b.classList.contains('v157-br-menubtn')) return;
+      var label = txt(b);
+      var name = BR_LABELS[label] || (label === '☆' || label === '★' ? 'star' : null);
+      if (b.classList.contains('v156-nav')) {
+        name = /Zpět/.test(b.title || '') ? 'back' : /Vpřed/.test(b.title || '') ? 'fwd' : 'reload';
+        label = b.title || label;
+      }
+      if (!name) return;
+      b.dataset.v157icon = '1';
+      b.title = label;
+      b.setAttribute('aria-label', label);
+      b.classList.add('v157-iconbtn');
+      b.innerHTML = icon(name, 18);
+    });
+
+    /* menu … */
+    if (!q(addr, '.v157-br-menubtn')) {
+      var menuBtn = el('button', 'bk-btn v157-iconbtn v157-br-menubtn', icon('dots', 18));
+      menuBtn.type = 'button';
+      menuBtn.title = 'Nastavení a další možnosti';
+      menuBtn.setAttribute('aria-label', 'Nastavení a další možnosti');
+      var menu = el('div', 'v157-br-menu');
+      menu.hidden = true;
+      function addItem(label, onclick, target) {
+        var b = el('button', '', icon(target === 'historie' ? 'history' : target === 'oblibene' ? 'bookmark' : target === 'stahovani' ? 'download' : target === 'nastaveni' ? 'gear' : 'star', 16) + '<span>' + esc(label) + '</span>');
+        b.type = 'button';
+        if (onclick) b.setAttribute('onclick', onclick);
+        else b.addEventListener('click', function () { browserGo(winId, target); });
+        b.addEventListener('click', function () { menu.hidden = true; });
+        menu.appendChild(b);
+      }
+      (brMenuItems[winId] || []).forEach(function (i) { addItem(i.label, i.onclick, null); });
+      if ((brMenuItems[winId] || []).length) {
+        var sep = el('div'); sep.style.cssText = 'height:1px;background:rgba(128,128,128,.3);margin:5px 4px';
+        menu.appendChild(sep);
+      }
+      addItem('Historie', null, 'historie');
+      addItem('Oblíbené', null, 'oblibene');
+      addItem('Stahování', null, 'stahovani');
+      addItem('Nastavení', null, 'nastaveni');
+      menuBtn.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        qa(document, '.v157-br-menu').forEach(function (m) { if (m !== menu) m.hidden = true; });
+        menu.hidden = !menu.hidden;
+      });
+      menu.addEventListener('click', function (ev) { ev.stopPropagation(); });
+      addr.appendChild(menuBtn);
+      addr.appendChild(menu);
+    }
+
+    /* domovská stránka: hledání uprostřed + dlaždice + novinky přes celou šířku */
+    var page = q(browser, '.bk-page');
+    if (page && q(page, '.bk-grid') && q(page, 'h1') && !q(page, '.v157-home-hero')) {
+      var brand = appId === 'chrome' ? 'Google Chrome' : appId === 'firefox' ? 'Firefox' : appId === 'opera' ? 'Opera' : appId === 'brave' ? 'Brave' : 'Microsoft Edge';
+      var hero = el('div', 'v157-home-hero');
+      hero.innerHTML =
+        '<div style="font-size:15px;font-weight:700;opacity:.75">' + esc(brand) + '</div>' +
+        '<div class="v157-home-search">' + icon('search', 18) +
+        '<input type="text" placeholder="Hledej na webu nebo zadej adresu" aria-label="Hledat"></div>' +
+        '<div class="v157-tiles"></div>';
+      var searchInput = q(hero, 'input');
+      searchInput.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' && searchInput.value.trim()) browserGo(winId, searchInput.value.trim());
+      });
+      var tiles = q(hero, '.v157-tiles');
+      [['Novinky', 'news', 'novinky'], ['Počasí', 'weather', 'pocasi'], ['WikiGoogle', 'book', 'wikigoogle'],
+       ['Nápověda', 'help', 'napoveda'], ['Historie', 'history', 'historie'], ['Oblíbené', 'bookmark', 'oblibene'],
+       ['Stahování', 'download', 'stahovani'], ['Nastavení', 'gear', 'nastaveni']].forEach(function (t) {
+        var b = el('button', 'v157-tile', icon(t[1], 24) + '<span>' + esc(t[0]) + '</span>');
+        b.type = 'button';
+        b.addEventListener('click', function () { browserGo(winId, t[2]); });
+        tiles.appendChild(b);
+      });
+      var news = el('div', 'v157-news');
+      [['Novinky ze simulátoru', 'Zprávy ze světa simulátoru a nové funkce.', 'novinky'],
+       ['Počasí', 'Předpověď pro tvé město na dnešek i zítřek.', 'pocasi'],
+       ['WikiGoogle', 'Vyhledávání a encyklopedie na jednom místě.', 'wikigoogle']].forEach(function (n) {
+        var c = el('div', 'bk-card', '<div class="bk-card-t">' + esc(n[0]) + '</div><p class="bk-small">' + esc(n[1]) + '</p><span class="bk-link">Otevřít</span>');
+        c.addEventListener('click', function () { browserGo(winId, n[2]); });
+        news.appendChild(c);
+      });
+      var grid = q(page, '.bk-grid');
+      page.insertBefore(hero, grid);
+      page.insertBefore(news, grid);
+    }
+    if (page) page.style.overflowX = 'hidden';
+  }
+
+  /* ---------- Outlook ---------- */
+  function fixOutlook(content, winId) {
+    var msgs = qa(content, 'button[onclick*="mailSelect"]');
+    /* protichůdné „složka je prázdná“, když zprávy existují */
+    if (msgs.length) {
+      qa(content, 'div,span,p').forEach(function (n) {
+        if (n.children.length) return;
+        if (/^(Tato složka je prázdná\.|Ve složce .+ nic není\.)$/.test(txt(n))) n.remove();
+      });
+    }
+    /* čtecí podokno: hned zobrazit první zprávu místo „Vyberte zprávu.“ */
+    var placeholder = qa(content, 'div').filter(function (n) { return !n.children.length && txt(n) === 'Vyberte zprávu.'; })[0];
+    if (placeholder && msgs.length && !q(content, '#bf-mail-to')) {
+      var pane = placeholder.parentElement;
+      if (pane) pane.classList.add('v157-ol-main');
+      msgs[0].click();
+    }
+    void winId;
+  }
+
+  /* ---------- Teams ---------- */
+  var TEAMS_VIEWS = [
+    ['aktivita', 'Aktivita', 'bell'], ['chat', 'Chat', 'chat'], ['tymy', 'Týmy', 'team'],
+    ['kalendar', 'Kalendář', 'calendar'], ['hovory', 'Hovory', 'call'], ['soubory', 'Soubory', 'files']
+  ];
+  function teamsDelegate(content, label) {
+    var btn = qa(content, 'button').filter(function (b) {
+      return txt(b) === label && !b.closest('.v157-teams-view') && !b.closest('.v157-teams-rail');
+    })[0];
+    if (btn) btn.click();
+  }
+  function fixTeams(content, winId) {
+    var root = content.firstElementChild;
+    if (!root) return;
+    /* vodorovné záložky v15.6 nahrazuje levý pruh */
+    qa(root, ':scope > .v156-ribbon-tabs').forEach(function (n) { n.style.display = 'none'; });
+    var body = qa(root, ':scope > div').filter(function (d) { return q(d, ':scope > div.flex'); })[0] ||
+               qa(content, 'div.flex.h-full')[0] && qa(content, 'div.flex.h-full')[0].parentElement;
+    var flexRow = body ? q(body, ':scope > div.flex') || q(body, 'div.flex.h-full') : null;
+    if (!flexRow) return;
+    flexRow.classList.add('v157-nox');
+    var listCol = flexRow.children[0];
+    var chatCol = flexRow.children[1];
+    if (!listCol || !chatCol) return;
+    chatCol.style.minWidth = '0';
+
+    var rail = q(flexRow, ':scope > .v157-teams-rail');
+    var viewBox = q(flexRow, ':scope > .v157-teams-view');
+    if (!rail) {
+      rail = el('nav', 'v157-teams-rail');
+      rail.setAttribute('aria-label', 'Microsoft Teams');
+      TEAMS_VIEWS.forEach(function (v) {
+        var b = el('button', '', icon(v[2], 21) + '<span>' + esc(v[1]) + '</span>');
+        b.type = 'button';
+        b.dataset.view = v[0];
+        b.title = v[1];
+        b.addEventListener('click', function () { teamsView[winId] = v[0]; fixTeams(content, winId); });
+        rail.appendChild(b);
+      });
+      flexRow.insertBefore(rail, flexRow.firstChild);
+    }
+    if (!viewBox) {
+      viewBox = el('section', 'v157-teams-view');
+      TEAMS_VIEWS.forEach(function (v) {
+        if (v[0] === 'chat') return;
+        var sec = el('div', 'v157-teams-sec');
+        sec.dataset.view = v[0];
+        var sub = {
+          aktivita: 'Úkoly a přehled dění v týmu.',
+          tymy: 'Kanály týmu a příspěvky.',
+          kalendar: 'Schůzky týmu a plánování.',
+          hovory: 'Hovory a schůzky s týmem.',
+          soubory: 'Soubory sdílené v týmu.'
+        }[v[0]];
+        sec.innerHTML = '<h3>' + esc(v[1]) + '</h3><div class="v157-sub">' + esc(sub) + '</div>' +
+          '<div class="v157-teams-actions"></div><div class="v157-teams-slot"></div>';
+        var actions = q(sec, '.v157-teams-actions');
+        var defs = v[0] === 'kalendar' ? [['Kalendář schůzek', 'Kalendář schůzek'], ['Zahájit schůzku', 'Zahájit schůzku']]
+          : v[0] === 'hovory' ? [['Zahájit schůzku', 'Zahájit schůzku'], ['Kalendář schůzek', 'Kalendář schůzek']]
+          : v[0] === 'tymy' ? [['# Obecný', '# Obecný'], ['# Projekt Windows', '# Projekt Windows']]
+          : [];
+        defs.forEach(function (d) {
+          var b = el('button', '', esc(d[0]));
+          b.type = 'button';
+          b.addEventListener('click', function () {
+            teamsView[winId] = 'chat';
+            teamsDelegate(content, d[1]);
+            fixTeams(content, winId);
+          });
+          actions.appendChild(b);
+        });
+        viewBox.appendChild(sec);
+      });
+      flexRow.appendChild(viewBox);
+    }
+
+    /* sekce panelu (kanály/schůzky/úkoly/soubory) patří do příslušných pohledů */
+    var panel = q(content, '[data-v15-panel]');
+    if (panel) {
+      var map = { 'Kanály týmu': 'tymy', 'Schůzky': 'kalendar', 'Úkoly týmu': 'aktivita', 'Soubory týmu': 'soubory' };
+      qa(panel, 'h4').forEach(function (h) {
+        var view = map[txt(h)];
+        if (!view) return;
+        var slot = q(viewBox, '.v157-teams-sec[data-view="' + view + '"] .v157-teams-slot');
+        if (!slot || slot.contains(h)) return;
+        var nodes = [h], sib = h.nextElementSibling;
+        while (sib && sib.tagName !== 'H4') { nodes.push(sib); sib = sib.nextElementSibling; }
+        nodes.forEach(function (n) { slot.appendChild(n); });
+      });
+    }
+
+    var current = teamsView[winId] || 'chat';
+    qa(rail, 'button').forEach(function (b) { b.classList.toggle('on', b.dataset.view === current); });
+    var isChat = current === 'chat';
+    listCol.style.display = isChat ? '' : 'none';
+    chatCol.style.display = isChat ? '' : 'none';
+    viewBox.style.display = isChat ? 'none' : '';
+    qa(viewBox, '.v157-teams-sec').forEach(function (s) {
+      s.style.display = s.dataset.view === current ? '' : 'none';
+    });
+  }
+
+  /* ---------- sken ---------- */
+  function scan() {
+    var wins = [];
+    try {
+      var ow = (typeof openWindows !== 'undefined') ? openWindows : window.openWindows;
+      if (Array.isArray(ow)) wins = ow.slice();
+    } catch (e) {}
+    if (!wins.length) {
+      qa(document, '[id^="content_"]').forEach(function (c) {
+        wins.push({ winId: c.id.replace(/^content_/, ''), appId: null });
+      });
+    }
+    wins.forEach(function (w) {
+      if (!w || !w.winId) return;
+      var content = document.getElementById('content_' + w.winId);
+      if (!content) return;
+      try {
+        content.classList.add('v157-nox');
+        if (w.appId === 'word') fixWord(content, w.winId);
+        else if (w.appId === 'excel') fixExcel(content, w.winId);
+        else if (w.appId === 'powerpoint') fixPowerPoint(content, w.winId);
+        else if (w.appId === 'outlook') fixOutlook(content, w.winId);
+        else if (w.appId === 'teams') fixTeams(content, w.winId);
+        else if (q(content, '.bk-browser')) fixBrowser(content, w.winId, w.appId);
+      } catch (e) { /* jedna aplikace nesmí shodit ostatní */ }
+    });
+  }
+
+  document.addEventListener('click', function () {
+    qa(document, '.v157-br-menu').forEach(function (m) { m.hidden = true; });
+  });
+
+  window.__v157apps = { scan: scan };
+  scan();
+  setInterval(scan, 700);
 })();
 
 </script>

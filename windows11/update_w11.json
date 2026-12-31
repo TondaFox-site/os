@@ -1,13 +1,13 @@
 {
   "product": "Windows 11 Pro Simulator",
-  "version": "11.2.27.00",
-  "title": "Oprava vzhledu aplikací a aktualizační smyčky",
+  "version": "11.2.28.00",
+  "title": "Oprava vzhledu celého simulátoru",
   "releaseDate": "2026-12-31",
   "releaseNotes": [
-    "Aplikace už nejsou bez CSS: vzhled funguje i offline, Microsoft aplikace mají pás karet a prohlížeče záložky s navigací",
-    "WikiGoogle je přesně podle původního HTML",
-    "Přihlášení obličejem skenuje samo bez blikání a PIN jde psát hned bez kliknutí",
-    "Opravená nekonečná aktualizační smyčka: po aktualizaci a restartu Enter na zámku zobrazí přihlášení, ne znovu aktualizaci"
+    "Plocha a hlavní panel bez posuvníků a vánočních dekorací, pravé ikony a čitelné popisky",
+    "Aplikace vypadají jako jeden celek bez generických sekcí a duplicitních mini-rozhraní na konci",
+    "Opravený Word, PowerPoint, Průzkumník, Outlook a Teams",
+    "Nastavení jako pravé Windows 11: otevírá se na Domů, pravé kategorie a ikony"
   ],
   "apps": []
 }
