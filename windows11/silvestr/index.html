@@ -310,8 +310,39 @@
         flex-direction: column;
         align-items: center;
         gap: 10px;
-        padding: 10px 14px calc(16px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        padding: 10px 14px calc(54px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        transition: transform .55s cubic-bezier(.22, 1, .36, 1), opacity .45s ease, visibility .55s;
+        will-change: transform, opacity;
       }
+      body.controls-hidden .controls {
+        transform: translateY(calc(100% + 24px));
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+      }
+      body.controls-hidden .controls * { pointer-events: none !important; }
+      #toggleControls {
+        position: fixed;
+        left: 50%;
+        bottom: calc(10px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        transform: translateX(-50%);
+        z-index: 7;
+        width: 38px;
+        height: 38px;
+        min-height: 38px;
+        padding: 0;
+        justify-content: center;
+        border-radius: 50%;
+        opacity: .82;
+      }
+      #toggleControls:hover { transform: translateX(-50%) translateY(-1px); opacity: 1; }
+      #toggleControls:active { transform: translateX(-50%) scale(.95); }
+      #toggleControls svg {
+        width: 20px;
+        height: 20px;
+        transition: transform .5s cubic-bezier(.22, 1, .36, 1);
+      }
+      body.controls-hidden #toggleControls svg { transform: rotate(180deg); }
       .hint {
         margin: 0;
         font-size: 12.5px;
@@ -379,7 +410,7 @@
 
       @media (prefers-reduced-motion: reduce) {
         .minute-badge, .celebration .year { animation: none; }
-        .content, .timer, .final-digit, .celebration, button { transition-duration: .01s; }
+        .content, .timer, .final-digit, .celebration, button, .controls, #toggleControls svg { transition-duration: .01s; }
       }
     </style>
   </head>
@@ -449,6 +480,11 @@
         </button>
       </div>
     </div>
+    <button id="toggleControls" type="button" title="Skrýt možnosti" aria-label="Skrýt možnosti" aria-expanded="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M5 9l7 7 7-7" />
+      </svg>
+    </button>
     <div id="toast" role="status"></div>
 
     <script>
@@ -1187,6 +1223,15 @@
         document.getElementById("fireBtn").addEventListener("click", function () {
           salvo(celebrated ? 12 : 8, 1300, 1.15);
           if (celebrated) burstConfetti(70);
+        });
+
+        // Malá šipka dole: skryje/odkryje tlačítka i nápovědu (zajedou dolů)
+        var toggleBtn = document.getElementById("toggleControls");
+        toggleBtn.addEventListener("click", function () {
+          var hidden = body.classList.toggle("controls-hidden");
+          toggleBtn.setAttribute("aria-expanded", hidden ? "false" : "true");
+          toggleBtn.setAttribute("aria-label", hidden ? "Zobrazit možnosti" : "Skrýt možnosti");
+          toggleBtn.title = hidden ? "Zobrazit možnosti" : "Skrýt možnosti";
         });
 
         var fsBtn = document.getElementById("fsBtn");
