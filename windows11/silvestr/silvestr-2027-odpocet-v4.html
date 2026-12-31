@@ -1,0 +1,1253 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="data:," />
+    <title>Silvestr 2027 odpočet</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        overflow: hidden;
+        color: #f7ecd2;
+        font-family: system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        background:
+          radial-gradient(1200px 700px at 84% -12%, rgba(109, 72, 205, .34), transparent 64%),
+          radial-gradient(980px 620px at 6% 4%, rgba(13, 116, 144, .26), transparent 62%),
+          radial-gradient(820px 560px at 50% 114%, rgba(217, 119, 6, .22), transparent 66%),
+          radial-gradient(640px 460px at 50% 40%, rgba(64, 52, 150, .20), transparent 70%),
+          linear-gradient(180deg, #02030d 0%, #060922 38%, #0a0f33 70%, #140c30 100%);
+        -webkit-tap-highlight-color: transparent;
+        user-select: none;
+      }
+      body::after {
+        content: "";
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        background:
+          radial-gradient(115% 88% at 50% 40%, transparent 52%, rgba(1, 1, 12, .62) 100%),
+          linear-gradient(180deg, rgba(190, 210, 255, .05), transparent 26%);
+        z-index: 3;
+      }
+      #sky {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        z-index: 1;
+      }
+      #flash {
+        position: fixed;
+        inset: 0;
+        background: radial-gradient(circle at 50% 42%, rgba(255, 244, 200, .95), rgba(255, 205, 110, .45) 42%, transparent 74%);
+        opacity: 0;
+        pointer-events: none;
+        z-index: 4;
+      }
+
+      .stage-wrap {
+        position: relative;
+        z-index: 2;
+        height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: 16px 12px calc(118px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+      }
+      .stage {
+        --stage: min(94vw, calc(100dvh - 168px), 640px);
+        position: relative;
+        width: var(--stage);
+        height: var(--stage);
+        container-type: size;
+      }
+      @media (max-height: 560px) {
+        .stage { --stage: min(94vw, calc(100dvh - 128px), 640px); }
+      }
+      .ring {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+        filter: drop-shadow(0 0 14px rgba(246, 196, 83, .28));
+      }
+      .ring .track { fill: rgba(10, 12, 42, .30); stroke: rgba(255, 236, 190, .16); stroke-width: .55; }
+      .ring .inner-glass { fill: radial-gradient(circle, rgba(255,255,255,.06), transparent 70%); }
+      .ring .progress {
+        fill: none;
+        stroke: url(#ringGradient);
+        stroke-width: 1.55;
+        stroke-linecap: round;
+        transform: rotate(-90deg);
+        transform-origin: 50% 50%;
+        transition: stroke-width .6s ease;
+      }
+      .ring .seconds {
+        fill: none;
+        stroke: rgba(94, 234, 212, .55);
+        stroke-width: .42;
+        stroke-linecap: round;
+        transform: rotate(-90deg);
+        transform-origin: 50% 50%;
+      }
+      .ring .tick { stroke: rgba(255, 236, 190, .20); stroke-width: .28; }
+      .ring .tick.major { stroke: rgba(255, 214, 130, .5); stroke-width: .42; }
+      .ring .dot { fill: #ffe9a8; filter: drop-shadow(0 0 3px rgba(255, 205, 90, .95)); }
+      body.last-minute .ring { filter: drop-shadow(0 0 26px rgba(246, 196, 83, .55)); }
+      body.last-minute .ring .progress { stroke-width: 2.15; }
+      body.celebrated .ring { filter: drop-shadow(0 0 34px rgba(255, 190, 80, .65)); }
+
+      .content, .celebration, .final-digit {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: 9cqw;
+      }
+      .content { transition: opacity .7s ease, transform .7s ease, visibility .7s; }
+      body.celebrated .content { opacity: 0; transform: scale(.92); visibility: hidden; }
+
+      .minute-badge {
+        position: absolute;
+        top: 13.5cqw;
+        left: 50%;
+        transform: translate(-50%, -8px);
+        padding: 5px 14px;
+        border: 1px solid rgba(255, 214, 130, .55);
+        border-radius: 999px;
+        background: rgba(60, 32, 4, .45);
+        color: #ffd982;
+        font-size: max(11px, 2.1cqw);
+        letter-spacing: .22em;
+        text-transform: uppercase;
+        opacity: 0;
+        transition: opacity .5s ease, transform .5s ease;
+        white-space: nowrap;
+      }
+      body.last-minute:not(.final-ten) .minute-badge {
+        opacity: 1;
+        transform: translate(-50%, 0);
+        animation: badgePulse 1s ease-in-out infinite;
+      }
+      @keyframes badgePulse {
+        0%, 100% { box-shadow: 0 0 0 rgba(255, 200, 90, 0); }
+        50% { box-shadow: 0 0 22px rgba(255, 200, 90, .45); }
+      }
+
+      .label {
+        display: flex;
+        align-items: center;
+        gap: .85em;
+        margin: 0 0 3.2cqw;
+        font-family: Georgia, "Times New Roman", serif;
+        font-style: italic;
+        font-size: clamp(17px, 4cqw, 27px);
+        letter-spacing: .06em;
+        color: #e9dcbc;
+        text-shadow: 0 2px 18px rgba(0, 0, 0, .6);
+        transition: opacity .5s ease, transform .5s ease;
+      }
+      .label::before, .label::after {
+        content: "";
+        width: 2.4em;
+        height: 1px;
+        background: linear-gradient(90deg, transparent, rgba(246, 196, 83, .65));
+      }
+      .label::after { background: linear-gradient(90deg, rgba(246, 196, 83, .65), transparent); }
+      body.last-minute .label { color: #ffe6a8; }
+      body.final-ten .label { opacity: 0; transform: translateY(-12px); }
+
+      .timer {
+        display: flex;
+        align-items: flex-start;
+        justify-content: center;
+        font-size: clamp(40px, 15.5cqw, 104px);
+        font-weight: 230;
+        line-height: 1;
+        letter-spacing: .02em;
+        font-variant-numeric: tabular-nums;
+        transition: transform .65s cubic-bezier(.22, 1, .36, 1), opacity .5s ease;
+        will-change: transform;
+      }
+      body.final-ten .timer { transform: translateY(35cqw) scale(.4); opacity: .85; }
+      .timer .unit { display: flex; flex-direction: column; align-items: center; min-width: 1.32em; }
+      .timer .num {
+        background: linear-gradient(180deg, #fffdf4 2%, #ffedb8 34%, #f7c65c 68%, #cf8a1e 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        filter: drop-shadow(0 2px 10px rgba(246, 184, 64, .30)) drop-shadow(0 10px 30px rgba(0, 0, 0, .45));
+      }
+      body.last-minute .timer .num { filter: drop-shadow(0 3px 26px rgba(255, 190, 70, .65)); }
+      .timer .colon {
+        color: #f6c453;
+        font-weight: 200;
+        padding: 0 .04em;
+        text-shadow: 0 0 18px rgba(246, 196, 83, .7);
+      }
+      .timer small {
+        margin-top: 2.4cqw;
+        font-size: clamp(9px, 1.9cqw, 13px);
+        font-weight: 500;
+        letter-spacing: .34em;
+        text-transform: uppercase;
+        color: rgba(233, 220, 188, .66);
+        padding-left: .34em;
+        transition: opacity .4s ease;
+      }
+      body.final-ten .timer small { opacity: 0; }
+
+      .now {
+        margin: 4.6cqw 0 0;
+        font-size: clamp(12px, 2.5cqw, 16px);
+        letter-spacing: .08em;
+        color: rgba(226, 232, 255, .72);
+        font-variant-numeric: tabular-nums;
+        transition: opacity .5s ease;
+      }
+      body.final-ten .now { opacity: 0; }
+
+      .final-digit {
+        opacity: 0;
+        visibility: hidden;
+        transform: scale(.86);
+        transition: opacity .45s ease, transform .45s ease, visibility .45s;
+        pointer-events: none;
+        padding-bottom: 16cqw;
+      }
+      body.final-ten .final-digit { opacity: 1; visibility: visible; transform: scale(1); }
+      .final-digit .big {
+        display: block;
+        font-size: 54cqw;
+        font-weight: 200;
+        line-height: .95;
+        font-variant-numeric: tabular-nums;
+        background: linear-gradient(180deg, #ffffff 0%, #ffe9a8 42%, #f6b73c 78%, #d98a12 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        filter: drop-shadow(0 0 34px rgba(255, 190, 70, .55));
+        will-change: transform;
+      }
+      .final-digit small {
+        margin-top: 1cqw;
+        font-family: Georgia, "Times New Roman", serif;
+        font-style: italic;
+        font-size: clamp(16px, 3.8cqw, 26px);
+        letter-spacing: .1em;
+        color: #ffe6a8;
+      }
+
+      .celebration {
+        opacity: 0;
+        visibility: hidden;
+        transform: scale(.9);
+        transition: opacity .9s ease, transform .9s cubic-bezier(.22, 1, .36, 1), visibility .9s;
+        pointer-events: none;
+      }
+      body.celebrated .celebration { opacity: 1; visibility: visible; transform: scale(1); }
+      .celebration .ornament {
+        color: #f6c453;
+        font-size: clamp(13px, 2.6cqw, 18px);
+        letter-spacing: .9em;
+        padding-left: .9em;
+        margin: 0 0 3cqw;
+        text-shadow: 0 0 16px rgba(246, 196, 83, .8);
+      }
+      .celebration h1 {
+        margin: 0;
+        font-family: Georgia, "Times New Roman", serif;
+        font-weight: 500;
+        font-size: clamp(28px, 8.6cqw, 58px);
+        line-height: 1.14;
+        color: #fff6dd;
+        text-shadow: 0 4px 30px rgba(0, 0, 0, .55), 0 0 34px rgba(255, 205, 110, .35);
+      }
+      .celebration .year {
+        display: block;
+        margin-top: 1.5cqw;
+        font-family: system-ui, "Segoe UI", Roboto, sans-serif;
+        font-weight: 200;
+        font-size: clamp(64px, 24cqw, 158px);
+        line-height: 1;
+        letter-spacing: .05em;
+        font-variant-numeric: tabular-nums;
+        background: linear-gradient(100deg, #b97a14, #ffd982 28%, #fff8e1 50%, #ffd982 72%, #b97a14);
+        background-size: 220% 100%;
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        filter: drop-shadow(0 4px 26px rgba(246, 184, 64, .45));
+        animation: shimmer 3.2s linear infinite;
+      }
+      @keyframes shimmer {
+        from { background-position: 110% 0; }
+        to { background-position: -110% 0; }
+      }
+      .celebration .celeb-now {
+        margin: 4cqw 0 0;
+        font-size: clamp(12px, 2.6cqw, 17px);
+        letter-spacing: .1em;
+        color: rgba(233, 220, 188, .85);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .controls {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 5;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 14px calc(16px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+      }
+      .hint {
+        margin: 0;
+        font-size: 12.5px;
+        letter-spacing: .06em;
+        color: rgba(226, 232, 255, .55);
+        text-shadow: 0 1px 8px rgba(0, 0, 0, .8);
+      }
+      @media (max-height: 560px) { .hint { display: none; } }
+      .buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+      button {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        min-height: 48px;
+        padding: 12px 22px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 214, 130, .38);
+        background: linear-gradient(180deg, rgba(28, 30, 68, .58), rgba(10, 12, 38, .58));
+        color: #ffeec4;
+        font: inherit;
+        font-size: 15px;
+        font-weight: 550;
+        letter-spacing: .02em;
+        cursor: pointer;
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        box-shadow: 0 8px 28px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .12);
+        transition: transform .18s ease, background .18s ease, border-color .18s ease, box-shadow .18s ease;
+      }
+      button svg { width: 19px; height: 19px; flex: none; }
+      button:hover {
+        background: rgba(46, 34, 10, .65);
+        border-color: rgba(255, 214, 130, .75);
+        box-shadow: 0 10px 34px rgba(0, 0, 0, .5), 0 0 22px rgba(246, 196, 83, .28);
+        transform: translateY(-1px);
+      }
+      button:active { transform: translateY(0) scale(.97); }
+      button:focus-visible { outline: 2px solid #ffd982; outline-offset: 3px; }
+      @media (max-width: 560px) {
+        .buttons { gap: 9px; flex-wrap: nowrap; }
+        button { padding: 11px 15px; font-size: 13.5px; gap: 7px; white-space: nowrap; }
+        button svg { width: 16px; height: 16px; }
+      }
+      #toast {
+        position: fixed;
+        left: 50%;
+        bottom: calc(96px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        transform: translate(-50%, 10px);
+        z-index: 6;
+        padding: 9px 18px;
+        border-radius: 999px;
+        background: rgba(10, 12, 38, .82);
+        border: 1px solid rgba(255, 214, 130, .4);
+        color: #ffeec4;
+        font-size: 13.5px;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity .3s ease, transform .3s ease;
+        white-space: nowrap;
+        max-width: 92vw;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+      @media (prefers-reduced-motion: reduce) {
+        .minute-badge, .celebration .year { animation: none; }
+        .content, .timer, .final-digit, .celebration, button { transition-duration: .01s; }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="sky" aria-hidden="true"></canvas>
+    <div id="flash" aria-hidden="true"></div>
+
+    <main class="stage-wrap">
+      <section class="stage" id="stage" aria-label="Odpočet do roku 2027">
+        <svg class="ring" viewBox="0 0 100 100" aria-hidden="true">
+          <defs>
+            <linearGradient id="ringGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#5eead4" />
+              <stop offset="34%" stop-color="#f6c453" />
+              <stop offset="68%" stop-color="#fb7185" />
+              <stop offset="100%" stop-color="#a78bfa" />
+            </linearGradient>
+          </defs>
+          <circle class="track" cx="50" cy="50" r="46.5" />
+          <g id="ticks"></g>
+          <circle class="seconds" id="ringSeconds" cx="50" cy="50" r="43.6" />
+          <circle class="progress" id="ringProgress" cx="50" cy="50" r="46.5" />
+          <circle class="dot" id="ringDot" cx="50" cy="3.5" r="1.65" />
+        </svg>
+
+        <div class="content">
+          <p class="minute-badge">Poslední minuta</p>
+          <p class="label">Do roku 2027 zbývá:</p>
+          <div class="timer" id="timer" role="timer" aria-label="Zbývající čas do půlnoci">
+            <span class="unit"><span class="num" id="hh">--</span><small id="hhLabel">hodin</small></span>
+            <span class="colon" aria-hidden="true">:</span>
+            <span class="unit"><span class="num" id="mm">--</span><small id="mmLabel">minut</small></span>
+            <span class="colon" aria-hidden="true">:</span>
+            <span class="unit"><span class="num" id="ss">--</span><small id="ssLabel">vteřin</small></span>
+          </div>
+          <p class="now" id="nowLine"></p>
+        </div>
+
+        <div class="final-digit" aria-hidden="true">
+          <span class="big" id="finalNum">10</span>
+          <small>do půlnoci</small>
+        </div>
+
+        <div class="celebration" aria-hidden="true">
+          <p class="ornament">✦ ✦ ✦</p>
+          <h1>Šťastný nový rok<span class="year">2027</span></h1>
+          <p class="celeb-now" id="celebNow"></p>
+        </div>
+      </section>
+    </main>
+
+    <div class="controls">
+      <p class="hint">Pohyb myši nechává zlaté třpytky · kliknutí i mezerník vypustí rachejtli.</p>
+      <div class="buttons">
+        <button id="fireBtn" type="button" title="Okamžitý ohňostroj na zkoušku">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" />
+            <circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none" />
+          </svg>
+          Vypustit ohňostroj
+        </button>
+        <button id="fsBtn" type="button" title="Přepnout celou obrazovku">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+          </svg>
+          <span id="fsLabel">Celá obrazovka</span>
+        </button>
+      </div>
+    </div>
+    <div id="toast" role="status"></div>
+
+    <script>
+      (function () {
+        "use strict";
+
+        /* ---------- Čas: vše se řídí skutečnými hodinami zařízení ---------- */
+        var TARGET = new Date(2027, 0, 1, 0, 0, 0, 0).getTime(); // půlnoc 1. 1. 2027 místního času
+        var DAY_MS = 24 * 60 * 60 * 1000;
+        var MONTHS = ["ledna", "února", "března", "dubna", "května", "června",
+                      "července", "srpna", "září", "října", "listopadu", "prosince"];
+
+        var body = document.body;
+        var stage = document.getElementById("stage");
+        var hhEl = document.getElementById("hh"), mmEl = document.getElementById("mm"), ssEl = document.getElementById("ss");
+        var hhLabel = document.getElementById("hhLabel"), mmLabel = document.getElementById("mmLabel"), ssLabel = document.getElementById("ssLabel");
+        var timerEl = document.getElementById("timer");
+        var nowLine = document.getElementById("nowLine");
+        var celebNow = document.getElementById("celebNow");
+        var finalNum = document.getElementById("finalNum");
+        var colons = document.querySelectorAll(".colon");
+        var ringProgress = document.getElementById("ringProgress");
+        var ringSeconds = document.getElementById("ringSeconds");
+        var ringDot = document.getElementById("ringDot");
+        var flashEl = document.getElementById("flash");
+        var toastEl = document.getElementById("toast");
+
+        var RING_C = 2 * Math.PI * 46.5;
+        var SEC_C = 2 * Math.PI * 43.6;
+        ringProgress.style.strokeDasharray = RING_C.toFixed(2);
+        ringSeconds.style.strokeDasharray = SEC_C.toFixed(2);
+
+        // Minutové dílky kolem prstence
+        var ticks = document.getElementById("ticks");
+        var svgNS = "http://www.w3.org/2000/svg";
+        for (var ti = 0; ti < 60; ti++) {
+          var major = ti % 5 === 0;
+          var a = (ti / 60) * Math.PI * 2 - Math.PI / 2;
+          var r1 = major ? 48.1 : 48.45, r2 = 49.15;
+          var line = document.createElementNS(svgNS, "line");
+          line.setAttribute("x1", (50 + Math.cos(a) * r1).toFixed(2));
+          line.setAttribute("y1", (50 + Math.sin(a) * r1).toFixed(2));
+          line.setAttribute("x2", (50 + Math.cos(a) * r2).toFixed(2));
+          line.setAttribute("y2", (50 + Math.sin(a) * r2).toFixed(2));
+          line.setAttribute("class", major ? "tick major" : "tick");
+          ticks.appendChild(line);
+        }
+
+        function pad(n) { return (n < 10 ? "0" : "") + n; }
+        function plural(n, one, few, many) {
+          if (n === 1) return one;
+          if (n >= 2 && n <= 4) return few;
+          return many;
+        }
+        function formatDateTime(d) {
+          return d.getDate() + ". " + MONTHS[d.getMonth()] + " " + d.getFullYear() +
+                 " · " + pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
+        }
+
+        /* ---------- Canvas: hvězdy, sníh, vlny, ohňostroj ---------- */
+        var canvas = document.getElementById("sky");
+        var ctx = canvas.getContext("2d");
+        var W = 0, H = 0, DPR = 1;
+        var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+        var stars = [], snow = [], embers = [], rockets = [], particles = [],
+            confetti = [], shockwaves = [], buildings = [], shooting = null,
+            sparkles = []; // zlaté třpytky za kurzorem / prstem
+        var launchQueue = []; // {at, x, y, power}
+        var nextAuto = 0, nextShoot = 0, nextEmber = 0;
+
+        var PALETTES = [
+          [45, 48, 42],      // zlatá
+          [340, 350, 320],   // růžová
+          [174, 190, 160],   // tyrkysová
+          [262, 282, 240],   // fialová
+          [212, 196, 226],   // modrá
+          [130, 152, 96],    // zelená
+          [18, 36, 348]      // ohnivá
+        ];
+
+        function rand(min, max) { return min + Math.random() * (max - min); }
+        function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+        function seeded(seed) {
+          var s = seed % 2147483647;
+          if (s <= 0) s += 2147483646;
+          return function () { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+        }
+
+        function buildSkyline() {
+          buildings = [];
+          var rnd = seeded(20261231);
+          var x = -20;
+          while (x < W + 20) {
+            var bw = 34 + rnd() * 74;
+            var bh = H * (0.05 + rnd() * 0.13);
+            var windows = [];
+            var cols = Math.max(2, Math.floor(bw / 13));
+            var rows = Math.max(2, Math.floor(bh / 16));
+            for (var c = 0; c < cols; c++) {
+              for (var r = 0; r < rows; r++) {
+                if (rnd() < 0.34) {
+                  windows.push({
+                    x: 6 + c * ((bw - 12) / Math.max(1, cols - 1 || 1)),
+                    y: 8 + r * 15,
+                    warm: rnd() < 0.8,
+                    phase: rnd() * Math.PI * 2
+                  });
+                }
+              }
+            }
+            buildings.push({ x: x, w: bw, h: bh, windows: windows, antenna: rnd() < 0.22 });
+            x += bw + 3 + rnd() * 10;
+          }
+        }
+
+        function makeStar() {
+          return {
+            x: Math.random() * W, y: Math.random() * H * 0.82,
+            r: rand(0.5, 1.7), phase: rand(0, Math.PI * 2),
+            speed: rand(0.4, 1.6), cross: Math.random() < 0.07
+          };
+        }
+        function makeFlake() {
+          return {
+            x: Math.random() * W, y: Math.random() * H,
+            r: rand(0.8, 3.1), vy: rand(0.25, 1.05),
+            sway: rand(0.4, 1.6), phase: rand(0, Math.PI * 2),
+            alpha: rand(0.35, 0.95)
+          };
+        }
+
+        function resize() {
+          var newDPR = Math.min(2, window.devicePixelRatio || 1);
+          var newW = window.innerWidth;
+          var newH = window.innerHeight;
+          // Prohlížeč po spuštění párkrát pošle resize se stejnou velikostí
+          // (lišta, posuvník, panel) — tehdy nic nepřekreslovat ani neměnit,
+          // jinak vločky probliknou a poskočí na nové pozice.
+          if (newW === W && newH === H && newDPR === DPR && snow.length) return;
+          var scaleX = W ? newW / W : 1;
+          var scaleY = H ? newH / H : 1;
+          DPR = newDPR;
+          W = newW;
+          H = newH;
+          canvas.width = Math.round(W * DPR);
+          canvas.height = Math.round(H * DPR);
+          ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+          // Existující hvězdy a vločky si drží pozice, jen se přepočítají
+          // na novou velikost okna; přidají/uberou se jen podle počtu.
+          var starCount = Math.round(Math.min(260, Math.max(90, (W * H) / 9000)));
+          for (var i = 0; i < stars.length; i++) {
+            stars[i].x *= scaleX;
+            stars[i].y *= scaleY;
+          }
+          while (stars.length < starCount) stars.push(makeStar());
+          if (stars.length > starCount) stars.length = starCount;
+
+          var snowCount = reduced ? 45 : Math.round(Math.min(170, Math.max(70, W / 9)));
+          for (var j = 0; j < snow.length; j++) {
+            snow[j].x *= scaleX;
+            snow[j].y *= scaleY;
+          }
+          while (snow.length < snowCount) snow.push(makeFlake());
+          if (snow.length > snowCount) snow.length = snowCount;
+
+          buildSkyline();
+        }
+        window.addEventListener("resize", resize);
+        resize();
+
+        function launchRocket(tx, ty, power) {
+          if (rockets.length > 40) return;
+          var startX = tx === undefined ? rand(W * 0.08, W * 0.92) : tx + rand(-26, 26);
+          var targetX = tx === undefined ? startX + rand(-40, 40) : tx;
+          var targetY = ty === undefined ? rand(H * 0.12, H * 0.46) : Math.max(50, Math.min(ty, H * 0.8));
+          var startY = H + 6;
+          var dist = startY - targetY;
+          var g = 0.055;
+          rockets.push({
+            x: startX, y: startY,
+            vx: (targetX - startX) / Math.max(28, dist / 9),
+            vy: -Math.sqrt(2 * g * dist) * rand(0.97, 1.04),
+            targetY: targetY, g: g,
+            hue: pick(pick(PALETTES)),
+            power: power || 1,
+            trail: 0
+          });
+        }
+
+        function explode(x, y, hue, power) {
+          var palette = null;
+          for (var p = 0; p < PALETTES.length; p++) {
+            if (PALETTES[p].indexOf(hue) !== -1) { palette = PALETTES[p]; break; }
+          }
+          if (!palette) palette = [hue, hue + 18, hue - 18];
+          var kind = pick(["peony", "peony", "ring", "willow", "double", "strobe"]);
+          var base = (kind === "willow" ? 78 : 105) * power;
+          var count = Math.round(base * rand(0.85, 1.2));
+          if (particles.length > 1100) count = Math.round(count * 0.45);
+          var speedBase = rand(3.1, 4.6) * Math.sqrt(power);
+          var i, ang, sp;
+          for (i = 0; i < count; i++) {
+            ang = (i / count) * Math.PI * 2 + rand(-0.03, 0.03);
+            if (kind === "ring") sp = speedBase * rand(0.94, 1.02);
+            else if (kind === "double" && i % 2 === 0) sp = speedBase * rand(0.42, 0.55);
+            else sp = speedBase * Math.pow(Math.random(), 0.42);
+            particles.push({
+              x: x, y: y, px: x, py: y,
+              vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
+              hue: kind === "double" && i % 2 === 0 ? 48 : pick(palette) + rand(-7, 7),
+              life: 1,
+              decay: kind === "willow" ? rand(0.004, 0.007) : rand(0.007, 0.013),
+              size: rand(1.1, 2.5),
+              grav: kind === "willow" ? 0.045 : 0.028,
+              drag: kind === "willow" ? 0.972 : 0.984,
+              strobe: kind === "strobe",
+              phase: rand(0, Math.PI * 2)
+            });
+          }
+          // Jasné jádro výbuchu
+          shockwaves.push({ x: x, y: y, r: 4, maxR: 46 * power, alpha: 0.5, hue: hue, width: 2.2 });
+        }
+
+        function burstConfetti(n) {
+          var hues = [45, 340, 174, 262, 212, 130];
+          for (var i = 0; i < n; i++) {
+            confetti.push({
+              x: rand(0, W), y: rand(-H * 0.25, -10),
+              vx: rand(-0.7, 0.7), vy: rand(1.1, 2.6),
+              w: rand(5, 10), h: rand(3, 6),
+              rot: rand(0, Math.PI * 2), vr: rand(-0.14, 0.14),
+              hue: pick(hues), phase: rand(0, Math.PI * 2)
+            });
+          }
+          if (confetti.length > 420) confetti.splice(0, confetti.length - 420);
+        }
+
+        /* Jemná stopa zlatých třpytek za kurzorem myši i dotykem prstu */
+        var lastSparkX = null, lastSparkY = null;
+        function spawnSparkles(x, y, count) {
+          if (reduced) return;
+          for (var i = 0; i < count; i++) {
+            sparkles.push({
+              x: x + rand(-7, 7), y: y + rand(-7, 7),
+              vx: rand(-0.22, 0.22), vy: rand(-0.45, -0.08),
+              r: rand(1.1, 2.7), life: 1, decay: rand(0.008, 0.016),
+              phase: rand(0, Math.PI * 2), rot: rand(0, Math.PI)
+            });
+          }
+          if (sparkles.length > 150) sparkles.splice(0, sparkles.length - 150);
+        }
+
+        function salvo(n, spreadMs, power) {
+          var now = performance.now();
+          for (var i = 0; i < n; i++) {
+            launchQueue.push({
+              at: now + (spreadMs * i) / Math.max(1, n - 1) + rand(0, 160),
+              power: (power || 1) * rand(0.85, 1.3)
+            });
+          }
+        }
+
+        function stageCenter() {
+          var r = stage.getBoundingClientRect();
+          return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: r.width / 2 };
+        }
+
+        function drawGlows(t, intensity) {
+          var glows = [
+            { x: 0.5 + Math.sin(t * 0.00007) * 0.14, y: 0.42, r: 0.52, hue: 45, a: 0.13 },
+            { x: 0.16 + Math.cos(t * 0.00005) * 0.06, y: 0.2, r: 0.4, hue: 190, a: 0.11 },
+            { x: 0.86, y: 0.26 + Math.sin(t * 0.00006) * 0.05, r: 0.42, hue: 282, a: 0.12 }
+          ];
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          for (var i = 0; i < glows.length; i++) {
+            var g = glows[i];
+            var rad = Math.max(W, H) * g.r;
+            var grad = ctx.createRadialGradient(W * g.x, H * g.y, 0, W * g.x, H * g.y, rad);
+            grad.addColorStop(0, "hsla(" + g.hue + ", 95%, 62%, " + (g.a * intensity).toFixed(3) + ")");
+            grad.addColorStop(1, "hsla(" + g.hue + ", 95%, 62%, 0)");
+            ctx.fillStyle = grad;
+            ctx.fillRect(W * g.x - rad, H * g.y - rad, rad * 2, rad * 2);
+          }
+          ctx.restore();
+        }
+
+        function drawMoon() {
+          var mx = W - Math.max(64, W * 0.09), my = Math.max(66, H * 0.13), mr = Math.min(30, Math.max(19, W * 0.026));
+          ctx.save();
+          var halo = ctx.createRadialGradient(mx, my, mr * 0.4, mx, my, mr * 3.6);
+          halo.addColorStop(0, "rgba(255, 240, 200, .28)");
+          halo.addColorStop(1, "rgba(255, 240, 200, 0)");
+          ctx.fillStyle = halo;
+          ctx.fillRect(mx - mr * 3.6, my - mr * 3.6, mr * 7.2, mr * 7.2);
+          ctx.save();
+          ctx.translate(mx, my);
+          ctx.rotate(-0.32);
+          ctx.beginPath();
+          ctx.arc(0, 0, mr, Math.PI * 0.5, Math.PI * 1.5);
+          ctx.quadraticCurveTo(-mr * 1.05, 0, 0, mr);
+          ctx.closePath();
+          ctx.fillStyle = "#fdf3d3";
+          ctx.shadowColor = "rgba(255, 240, 200, .8)";
+          ctx.shadowBlur = 16;
+          ctx.fill();
+          ctx.restore();
+          ctx.restore();
+        }
+
+        function drawWaterGlow(t) {
+          // Měkký odraz světel města dole, jako na vodní hladině (rozmazané záře, žádné proužky)
+          var spots = [
+            { x: 0.14, hue: 42, r: 0.16 }, { x: 0.34, hue: 36, r: 0.20 },
+            { x: 0.55, hue: 48, r: 0.15 }, { x: 0.74, hue: 200, r: 0.17 },
+            { x: 0.9, hue: 42, r: 0.14 }
+          ];
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          for (var i = 0; i < spots.length; i++) {
+            var sp2 = spots[i];
+            var a = 0.05 + 0.02 * Math.sin(t * 0.0007 + i * 1.7);
+            ctx.save();
+            ctx.translate(W * sp2.x, H - 4);
+            ctx.scale(1, 0.16);
+            var rad = Math.max(W, H) * sp2.r;
+            var grad = ctx.createRadialGradient(0, 0, 0, 0, 0, rad);
+            grad.addColorStop(0, "hsla(" + sp2.hue + ", 95%, 64%, " + a.toFixed(3) + ")");
+            grad.addColorStop(1, "hsla(" + sp2.hue + ", 95%, 64%, 0)");
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(0, 0, rad, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+          ctx.restore();
+        }
+
+        function drawSkyline(t) {
+          // Vzdálené kopce
+          ctx.beginPath();
+          ctx.moveTo(0, H);
+          for (var x = 0; x <= W; x += 24) {
+            ctx.lineTo(x, H - H * 0.045 - Math.sin(x * 0.004 + 1.7) * H * 0.018 - Math.sin(x * 0.011) * H * 0.008);
+          }
+          ctx.lineTo(W, H);
+          ctx.closePath();
+          ctx.fillStyle = "rgba(10, 13, 40, .78)";
+          ctx.fill();
+          // Budovy
+          for (var i = 0; i < buildings.length; i++) {
+            var b = buildings[i];
+            var top = H - b.h;
+            ctx.fillStyle = "rgba(4, 5, 20, .94)";
+            ctx.fillRect(b.x, top, b.w, b.h + 2);
+            if (b.antenna) {
+              ctx.strokeStyle = "rgba(4, 5, 20, .94)";
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.moveTo(b.x + b.w / 2, top);
+              ctx.lineTo(b.x + b.w / 2, top - 16);
+              ctx.stroke();
+              if (Math.sin(t * 0.002 + b.x) > 0.25) {
+                ctx.beginPath();
+                ctx.arc(b.x + b.w / 2, top - 17, 2, 0, Math.PI * 2);
+                ctx.fillStyle = "rgba(255, 90, 90, .9)";
+                ctx.fill();
+              }
+            }
+            for (var wI = 0; wI < b.windows.length; wI++) {
+              var win = b.windows[wI];
+              var tw = 0.72 + Math.sin(t * 0.0006 + win.phase) * 0.28;
+              ctx.fillStyle = win.warm
+                ? "rgba(255, 205, 120, " + (0.75 * tw).toFixed(3) + ")"
+                : "rgba(190, 225, 255, " + (0.6 * tw).toFixed(3) + ")";
+              ctx.fillRect(b.x + win.x, top + win.y, 3.4, 4.6);
+            }
+          }
+        }
+
+        /* ---------- Stav odpočtu ---------- */
+        var celebrated = false;
+        var wasLastMinute = false;
+        var lastShownSecond = -1;
+        var lastFinalNumber = -1;
+        var lastClockSecond = -1;
+
+        function celebrate(grand) {
+          if (celebrated) return;
+          celebrated = true;
+          body.classList.add("celebrated");
+          body.classList.remove("final-ten", "last-minute");
+          if (grand) {
+            flashEl.style.transition = "none";
+            flashEl.style.opacity = "0.9";
+            requestAnimationFrame(function () {
+              flashEl.style.transition = "opacity 1.6s ease-out";
+              flashEl.style.opacity = "0";
+            });
+            salvo(30, 5200, 1.35);
+            burstConfetti(240);
+            var c = stageCenter();
+            shockwaves.push({ x: c.x, y: c.y, r: c.r * 0.4, maxR: c.r * 1.9, alpha: 0.85, hue: 45, width: 3.4 });
+            setTimeout(function () { burstConfetti(140); }, 2600);
+          } else {
+            salvo(9, 1800, 1.15);
+            burstConfetti(120);
+          }
+          nextAuto = performance.now() + 700;
+        }
+
+        function updateClock(nowMs) {
+          var diff = TARGET - nowMs;
+          var now = new Date(nowMs);
+
+          if (diff <= 0) {
+            if (!celebrated) celebrate(nowMs - TARGET < 120000);
+            if (now.getSeconds() !== lastClockSecond) {
+              lastClockSecond = now.getSeconds();
+              celebNow.textContent = formatDateTime(now);
+            }
+            // Prstenec svítí celý, tečka obíhá
+            ringProgress.style.strokeDashoffset = "0";
+            var ang = (nowMs * 0.00022) % (Math.PI * 2);
+            ringDot.setAttribute("cx", (50 + Math.cos(ang) * 46.5).toFixed(2));
+            ringDot.setAttribute("cy", (50 + Math.sin(ang) * 46.5).toFixed(2));
+            ringSeconds.style.strokeDashoffset = (SEC_C * (1 - (nowMs % 60000) / 60000)).toFixed(2);
+            return "celebrated";
+          }
+
+          var totalSec = Math.ceil(diff / 1000);
+          var inLastMinute = diff <= 60000;
+          var inFinalTen = diff <= 10000;
+
+          body.classList.toggle("last-minute", inLastMinute);
+          body.classList.toggle("final-ten", inFinalTen);
+
+          if (inLastMinute && !wasLastMinute) salvo(3, 700, 0.9);
+          wasLastMinute = inLastMinute;
+
+          if (totalSec !== lastShownSecond) {
+            lastShownSecond = totalSec;
+            var h = Math.floor(totalSec / 3600);
+            var m = Math.floor((totalSec % 3600) / 60);
+            var s = totalSec % 60;
+            hhEl.textContent = pad(h);
+            mmEl.textContent = pad(m);
+            ssEl.textContent = pad(s);
+            hhLabel.textContent = plural(h, "hodina", "hodiny", "hodin");
+            mmLabel.textContent = plural(m, "minuta", "minuty", "minut");
+            ssLabel.textContent = plural(s, "vteřina", "vteřiny", "vteřin");
+            timerEl.setAttribute("aria-label",
+              "Do roku 2027 zbývá " + h + " " + hhLabel.textContent + ", " +
+              m + " " + mmLabel.textContent + " a " + s + " " + ssLabel.textContent + ".");
+            nowLine.textContent = "Právě je " + formatDateTime(now);
+          }
+
+          // Dvojtečky jemně dýchají v rytmu vteřin
+          var phase = (diff % 1000) / 1000;
+          var colonOpacity = (0.35 + 0.65 * phase).toFixed(3);
+          for (var ci = 0; ci < colons.length; ci++) colons[ci].style.opacity = colonOpacity;
+
+          // Prstenec: přes den se plní, v poslední minutě se vyprazdňuje
+          var progress;
+          if (inLastMinute) progress = diff / 60000;
+          else progress = Math.max(0, Math.min(1, 1 - diff / DAY_MS));
+          ringProgress.style.strokeDashoffset = (RING_C * (1 - progress)).toFixed(2);
+          var pAng = progress * Math.PI * 2 - Math.PI / 2;
+          ringDot.setAttribute("cx", (50 + Math.cos(pAng) * 46.5).toFixed(2));
+          ringDot.setAttribute("cy", (50 + Math.sin(pAng) * 46.5).toFixed(2));
+          // Vnitřní oblouk: plynule ubývající vteřiny aktuální minuty
+          var secFrac = ((diff % 60000) / 60000);
+          ringSeconds.style.strokeDashoffset = (SEC_C * (1 - secFrac)).toFixed(2);
+
+          if (inFinalTen) {
+            var num = Math.max(1, totalSec);
+            if (num !== lastFinalNumber) {
+              lastFinalNumber = num;
+              finalNum.textContent = num;
+              var c = stageCenter();
+              shockwaves.push({ x: c.x, y: c.y, r: c.r * 0.42, maxR: c.r * 1.28, alpha: 0.75, hue: 45, width: 2.6 });
+              if (num <= 5) launchRocket(rand(W * 0.12, W * 0.88), rand(H * 0.14, H * 0.34), 0.95);
+            }
+            // Pulz přesně po každém tiknutí vteřiny
+            var sinceTick = 1000 - (diff % 1000);
+            var pulse = reduced ? 0 : 0.16 * Math.exp(-sinceTick / 190);
+            finalNum.style.transform = "scale(" + (1 + pulse).toFixed(4) + ")";
+            return "final";
+          }
+          lastFinalNumber = -1;
+          return inLastMinute ? "minute" : "normal";
+        }
+
+        /* ---------- Hlavní smyčka ---------- */
+        var prevT = null;
+        function frame(t) {
+          requestAnimationFrame(frame);
+          // První snímek má dt přesně 1, aby vločky na začátku neposkočily
+          var dt = prevT === null ? 1 : Math.min(3, Math.max(0.2, (t - prevT) / 16.667));
+          prevT = t;
+
+          var state = updateClock(Date.now());
+          var intensity = state === "celebrated" ? 1.5 : state === "final" ? 1.35 : state === "minute" ? 1.2 : 1;
+
+          // Automatické ohňostroje
+          if (t >= nextAuto) {
+            if (state === "celebrated") { launchRocket(); if (Math.random() < 0.4) launchRocket(); nextAuto = t + rand(420, 1050); }
+            else if (state === "final") { nextAuto = t + 900; }
+            else if (state === "minute") { launchRocket(); nextAuto = t + rand(1200, 2600); }
+            else { launchRocket(undefined, undefined, rand(0.7, 1)); nextAuto = t + (reduced ? rand(9000, 15000) : rand(4200, 9500)); }
+          }
+          for (var qi = launchQueue.length - 1; qi >= 0; qi--) {
+            if (t >= launchQueue[qi].at) {
+              launchRocket(launchQueue[qi].x, launchQueue[qi].y, launchQueue[qi].power);
+              launchQueue.splice(qi, 1);
+            }
+          }
+          // Padající hvězda občas
+          if (!shooting && t >= nextShoot) {
+            shooting = { x: rand(W * 0.25, W * 0.95), y: rand(H * 0.05, H * 0.3), vx: -rand(7, 11), vy: rand(3.4, 5), life: 1 };
+            nextShoot = t + rand(7000, 16000);
+          }
+          // Zlaté jiskry stoupající zdola
+          if (t >= nextEmber && embers.length < 90) {
+            embers.push({ x: rand(0, W), y: H + 4, vx: rand(-0.25, 0.25), vy: -rand(0.5, 1.5), r: rand(0.9, 2.2), phase: rand(0, Math.PI * 2), life: 1 });
+            nextEmber = t + (state === "normal" ? rand(160, 420) : rand(50, 160));
+          }
+
+          ctx.clearRect(0, 0, W, H);
+          drawGlows(t, intensity);
+
+          // Hvězdy
+          for (var si = 0; si < stars.length; si++) {
+            var st = stars[si];
+            var tw = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 0.001 * st.speed + st.phase));
+            ctx.beginPath();
+            ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(255, 246, 220, " + (0.85 * tw).toFixed(3) + ")";
+            ctx.fill();
+            if (st.cross) {
+              var cl = st.r * 5 * tw;
+              ctx.strokeStyle = "rgba(255, 240, 200, " + (0.35 * tw).toFixed(3) + ")";
+              ctx.lineWidth = 0.8;
+              ctx.beginPath();
+              ctx.moveTo(st.x - cl, st.y); ctx.lineTo(st.x + cl, st.y);
+              ctx.moveTo(st.x, st.y - cl); ctx.lineTo(st.x, st.y + cl);
+              ctx.stroke();
+            }
+          }
+
+          drawMoon();
+
+          if (shooting) {
+            shooting.x += shooting.vx * dt;
+            shooting.y += shooting.vy * dt;
+            shooting.life -= 0.016 * dt;
+            var gradS = ctx.createLinearGradient(shooting.x, shooting.y, shooting.x - shooting.vx * 11, shooting.y - shooting.vy * 11);
+            gradS.addColorStop(0, "rgba(255,255,240," + Math.max(0, shooting.life).toFixed(3) + ")");
+            gradS.addColorStop(1, "rgba(255,255,240,0)");
+            ctx.strokeStyle = gradS;
+            ctx.lineWidth = 2;
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.moveTo(shooting.x, shooting.y);
+            ctx.lineTo(shooting.x - shooting.vx * 11, shooting.y - shooting.vy * 11);
+            ctx.stroke();
+            if (shooting.life <= 0 || shooting.x < -80) shooting = null;
+          }
+
+          // Rachejtle a částice ohňostroje
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.lineCap = "round";
+
+          for (var ri = rockets.length - 1; ri >= 0; ri--) {
+            var rk = rockets[ri];
+            rk.vy += rk.g * dt;
+            rk.x += rk.vx * dt;
+            rk.y += rk.vy * dt;
+            rk.trail += dt;
+            if (rk.trail > 0.55) {
+              rk.trail = 0;
+              particles.push({
+                x: rk.x + rand(-1.4, 1.4), y: rk.y + rand(0, 3), px: rk.x, py: rk.y,
+                vx: rand(-0.35, 0.35), vy: rand(0.4, 1.3),
+                hue: 45, life: 0.75, decay: rand(0.02, 0.035),
+                size: rand(0.8, 1.6), grav: 0.012, drag: 0.97, strobe: false, phase: 0
+              });
+            }
+            var rGrad = ctx.createLinearGradient(rk.x, rk.y, rk.x - rk.vx * 4, rk.y - rk.vy * 4);
+            rGrad.addColorStop(0, "hsla(" + rk.hue + ", 100%, 82%, .95)");
+            rGrad.addColorStop(1, "hsla(" + rk.hue + ", 100%, 60%, 0)");
+            ctx.strokeStyle = rGrad;
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.moveTo(rk.x, rk.y);
+            ctx.lineTo(rk.x - rk.vx * 4, rk.y - rk.vy * 4);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(rk.x, rk.y, 2.5, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(255, 250, 230, .98)";
+            ctx.fill();
+            if (rk.y <= rk.targetY || rk.vy >= -0.6) {
+              explode(rk.x, rk.y, rk.hue, rk.power);
+              rockets.splice(ri, 1);
+            }
+          }
+
+          for (var pi = particles.length - 1; pi >= 0; pi--) {
+            var pt = particles[pi];
+            pt.px = pt.x; pt.py = pt.y;
+            var dragF = Math.pow(pt.drag, dt);
+            pt.vx *= dragF;
+            pt.vy = pt.vy * dragF + pt.grav * dt;
+            pt.x += pt.vx * dt;
+            pt.y += pt.vy * dt;
+            pt.life -= pt.decay * dt;
+            if (pt.life <= 0) { particles.splice(pi, 1); continue; }
+            var alpha = Math.min(1, pt.life * 1.6);
+            if (pt.strobe) alpha *= (Math.sin(t * 0.03 + pt.phase) > 0 ? 1 : 0.12);
+            else if (pt.life < 0.35) alpha *= 0.55 + 0.45 * Math.sin(t * 0.04 + pt.phase);
+            ctx.strokeStyle = "hsla(" + pt.hue + ", 96%, " + (58 + pt.life * 18) + "%, " + alpha.toFixed(3) + ")";
+            ctx.lineWidth = pt.size * Math.min(1, pt.life + 0.25);
+            ctx.beginPath();
+            ctx.moveTo(pt.px - pt.vx * 1.7, pt.py - pt.vy * 1.7);
+            ctx.lineTo(pt.x, pt.y);
+            ctx.stroke();
+          }
+
+          // Rázové vlny
+          for (var wi = shockwaves.length - 1; wi >= 0; wi--) {
+            var sw = shockwaves[wi];
+            sw.r += (sw.maxR - sw.r) * 0.085 * dt + 1.4 * dt;
+            sw.alpha *= Math.pow(0.9, dt);
+            if (sw.alpha < 0.015 || sw.r >= sw.maxR) { shockwaves.splice(wi, 1); continue; }
+            ctx.beginPath();
+            ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+            ctx.strokeStyle = "hsla(" + sw.hue + ", 96%, 74%, " + sw.alpha.toFixed(3) + ")";
+            ctx.lineWidth = sw.width;
+            ctx.stroke();
+          }
+
+          // Zlaté jiskry
+          for (var ei = embers.length - 1; ei >= 0; ei--) {
+            var em = embers[ei];
+            em.x += (em.vx + Math.sin(t * 0.0016 + em.phase) * 0.35) * dt;
+            em.y += em.vy * dt;
+            em.life -= 0.0022 * dt;
+            if (em.life <= 0 || em.y < -8) { embers.splice(ei, 1); continue; }
+            var ea = em.life * (0.5 + 0.5 * Math.sin(t * 0.006 + em.phase));
+            ctx.beginPath();
+            ctx.arc(em.x, em.y, em.r, 0, Math.PI * 2);
+            ctx.fillStyle = "hsla(45, 96%, 68%, " + Math.max(0, ea).toFixed(3) + ")";
+            ctx.fill();
+          }
+          ctx.restore();
+
+          // Sníh
+          for (var ni = 0; ni < snow.length; ni++) {
+            var sn = snow[ni];
+            sn.y += sn.vy * dt * (reduced ? 0.5 : 1);
+            sn.x += Math.sin(t * 0.0009 * sn.sway + sn.phase) * 0.45 * dt;
+            if (sn.y > H + 6) { sn.y = -6; sn.x = Math.random() * W; }
+            if (sn.x > W + 6) sn.x = -6;
+            if (sn.x < -6) sn.x = W + 6;
+            ctx.beginPath();
+            ctx.arc(sn.x, sn.y, sn.r, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(255, 252, 245, " + sn.alpha.toFixed(3) + ")";
+            ctx.fill();
+          }
+
+          drawSkyline(t);
+          drawWaterGlow(t);
+
+          // Konfety v popředí
+          for (var cfi = confetti.length - 1; cfi >= 0; cfi--) {
+            var cf = confetti[cfi];
+            cf.x += (cf.vx + Math.sin(t * 0.003 + cf.phase) * 0.8) * dt;
+            cf.y += cf.vy * dt;
+            cf.rot += cf.vr * dt;
+            if (cf.y > H + 16) { confetti.splice(cfi, 1); continue; }
+            ctx.save();
+            ctx.translate(cf.x, cf.y);
+            ctx.rotate(cf.rot);
+            ctx.scale(1, Math.abs(Math.sin(t * 0.004 + cf.phase)) * 0.85 + 0.15);
+            ctx.fillStyle = "hsla(" + cf.hue + ", 92%, 64%, .92)";
+            ctx.fillRect(-cf.w / 2, -cf.h / 2, cf.w, cf.h);
+            ctx.restore();
+          }
+
+          // Zlaté třpytky za kurzorem / prstem (jemné čtyřcípé hvězdičky)
+          if (sparkles.length) {
+            ctx.save();
+            ctx.globalCompositeOperation = "lighter";
+            ctx.lineCap = "round";
+            for (var spi = sparkles.length - 1; spi >= 0; spi--) {
+              var sp = sparkles[spi];
+              sp.x += sp.vx * dt;
+              sp.y += sp.vy * dt;
+              sp.life -= sp.decay * dt;
+              if (sp.life <= 0) { sparkles.splice(spi, 1); continue; }
+              var tw2 = 0.55 + 0.45 * Math.sin(t * 0.012 + sp.phase);
+              var sa = Math.min(1, sp.life * 1.5) * tw2;
+              var sr = sp.r * (0.6 + 0.4 * sp.life) * 2.6;
+              ctx.strokeStyle = "hsla(46, 98%, 72%, " + sa.toFixed(3) + ")";
+              ctx.lineWidth = 1.1;
+              ctx.beginPath();
+              ctx.moveTo(sp.x - sr, sp.y); ctx.lineTo(sp.x + sr, sp.y);
+              ctx.moveTo(sp.x, sp.y - sr); ctx.lineTo(sp.x, sp.y + sr);
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.arc(sp.x, sp.y, Math.max(0.6, sp.r * 0.55), 0, Math.PI * 2);
+              ctx.fillStyle = "rgba(255, 244, 205, " + sa.toFixed(3) + ")";
+              ctx.fill();
+            }
+            ctx.restore();
+          }
+        }
+
+        nextAuto = performance.now() + 1400;
+        nextShoot = performance.now() + rand(4000, 9000);
+        requestAnimationFrame(frame);
+
+        /* ---------- Ovládání ---------- */
+        var toastTimer = null;
+        function toast(msg) {
+          toastEl.textContent = msg;
+          toastEl.classList.add("show");
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(function () { toastEl.classList.remove("show"); }, 2600);
+        }
+
+        document.getElementById("fireBtn").addEventListener("click", function () {
+          salvo(celebrated ? 12 : 8, 1300, 1.15);
+          if (celebrated) burstConfetti(70);
+        });
+
+        var fsBtn = document.getElementById("fsBtn");
+        var fsLabel = document.getElementById("fsLabel");
+        function syncFsLabel() {
+          fsLabel.textContent = document.fullscreenElement ? "Zavřít obrazovku" : "Celá obrazovka";
+        }
+        fsBtn.addEventListener("click", function () {
+          try {
+            if (document.fullscreenElement) {
+              var exit = document.exitFullscreen();
+              if (exit && exit.catch) exit.catch(function () {});
+            } else if (document.documentElement.requestFullscreen) {
+              var req = document.documentElement.requestFullscreen();
+              if (req && req.catch) req.catch(function () {
+                toast("Celá obrazovka tu není dostupná.");
+              });
+            } else {
+              toast("Celá obrazovka tu není dostupná.");
+            }
+          } catch (e) {
+            toast("Celá obrazovka tu není dostupná.");
+          }
+        });
+        document.addEventListener("fullscreenchange", function () {
+          syncFsLabel();
+          setTimeout(resize, 60);
+        });
+
+        // Pohyb myši / prstu po obrazovce nechává jemnou stopu zlatých třpytek
+        document.addEventListener("pointermove", function (ev) {
+          if (lastSparkX === null || Math.hypot(ev.clientX - lastSparkX, ev.clientY - lastSparkY) > 14) {
+            spawnSparkles(ev.clientX, ev.clientY, 2);
+            lastSparkX = ev.clientX;
+            lastSparkY = ev.clientY;
+          }
+        }, { passive: true });
+
+        // Kliknutí / ťuknutí kamkoliv mimo tlačítka vypustí rachejtli k danému místu
+        document.addEventListener("pointerdown", function (ev) {
+          spawnSparkles(ev.clientX, ev.clientY, 8);
+          if (ev.target.closest && ev.target.closest("button")) return;
+          launchRocket(ev.clientX, ev.clientY, 1.05);
+        });
+        document.addEventListener("keydown", function (ev) {
+          if (ev.code === "Space" && !ev.repeat && !(ev.target.closest && ev.target.closest("button"))) {
+            ev.preventDefault();
+            salvo(5, 700, 1);
+          } else if (ev.key === "f" || ev.key === "F") {
+            fsBtn.click();
+          }
+        });
+
+        // Po návratu na stránku se čas hned srovná podle skutečných hodin
+        document.addEventListener("visibilitychange", function () {
+          if (!document.hidden) {
+            prevT = performance.now();
+            updateClock(Date.now());
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>
