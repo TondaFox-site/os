@@ -7,7 +7,7 @@
 
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Windows 11 Pro (25H2) – v15.7</title>
+  <title>Windows 11 Pro (25H2) – v15.7.1</title>
   <style id="v156-utility-css">
 /* Soběstačné utility CSS v15.6 (náhrada Tailwind Play CDN):
    vzhled aplikací funguje i offline a pro dynamicky vkládaný obsah. */
@@ -39602,7 +39602,7 @@ const F={taskmgr:'Hledání procesu|Řazení procesů podle CPU/paměti/názvu|O
     if (MS_APPS.includes(winObj.appId)) container.setAttribute('data-v156-app', winObj.appId);
     const tabs = RIBBON_TABS[winObj.appId];
     const root = container.firstElementChild;
-    if (tabs && root && !root.querySelector('.v156-ribbon-tabs')) {
+    if (tabs && root && !root.querySelector('.v156-ribbon-tabs') && !root.querySelector('.bd-ribbon-tab')) {
       const bar = document.createElement('div');
       bar.className = 'v156-ribbon-tabs win-titlebar';
       bar.setAttribute('data-v156-ribbon', winObj.appId);
@@ -40241,7 +40241,7 @@ const F={taskmgr:'Hledání procesu|Řazení procesů podle CPU/paměti/názvu|O
 
     /* 4) Popisky ikon plochy čitelné i nad světlou tapetou:
        silný stín + jemný tmavý podklad jako pravé Windows */
-    '.desktop-icon>span{color:#fff;font-weight:500;padding:1px 5px;border-radius:5px;background:rgba(15,23,42,.22);text-shadow:0 1px 2px rgba(0,0,0,.95),0 0 6px rgba(0,0,0,.85),0 2px 10px rgba(0,0,0,.7)}',
+    '.desktop-icon>span{color:#fff;font-weight:500;padding:1px 5px;border-radius:5px;background:transparent;text-shadow:0 1px 2px rgba(0,0,0,.95),0 0 6px rgba(0,0,0,.85),0 2px 10px rgba(0,0,0,.7)}',
     '.desktop-icon.selected>span{background:rgba(37,99,235,.45)}',
 
     /* 6) Odznak oznámení: malá tečka s kroužkem, ne oříznutý zbytek.
@@ -41855,9 +41855,10 @@ const F={taskmgr:'Hledání procesu|Řazení procesů podle CPU/paměti/názvu|O
         if (n.children.length) return;
         var t = txt(n);
         if (/^Slov:\s*\d+/.test(t)) {
-          n.textContent = /Odstavc/.test(t)
+          var next = /Odstavc/.test(t)
             ? 'Slov: ' + words + ' · Odstavců: ' + paras + ' · Znaků: ' + chars + ' · Odhad čtení: ' + mins + ' min'
             : 'Slov: ' + words + ' · Znaků: ' + chars;
+          if (n.textContent !== next) n.textContent = next;
         }
       });
       var cnt = q(content, '[id^="bd_word_count_"]');
@@ -42309,6 +42310,32 @@ const F={taskmgr:'Hledání procesu|Řazení procesů podle CPU/paměti/názvu|O
   window.__v157apps = { scan: scan };
   scan();
   setInterval(scan, 700);
+})();
+
+</script>
+<script>
+/* v15.7.1 – rychlá oprava: žádné černé průhledné pozadí za názvem
+   aplikace a žádné problikávání duplicitní lišty.
+   Pozadí popisků ikon plochy odstraňuje build (patch CSS z v15.7),
+   tady je pojistka i pro titulkový pruh okna. Problikávání řeší
+   build patchem polishApp: duplicitní .v156-ribbon-tabs se vedle
+   nativního pásu (.bd-ribbon-tab) už vůbec nevytváří, takže se
+   intervalové skeny v15.6 a v15.7 o lištu neperou. */
+(function () {
+  'use strict';
+  if (window.__v1571) return;
+  var style = document.createElement('style');
+  style.id = 'v1571-style';
+  style.textContent = [
+    /* název aplikace bez černého průhledného štítku */
+    '.desktop-icon>span{background:transparent!important;box-shadow:none!important}',
+    '.desktop-icon.selected>span{background:rgba(37,99,235,.45)!important}',
+    '[id^="title_"]{background:transparent!important;box-shadow:none!important}',
+    /* Teams má levý pruh; vodorovná lišta v15.6 se nesmí ani na okamžik ukázat */
+    '[data-v156-app="teams"] .v156-ribbon-tabs{display:none!important}'
+  ].join('\n');
+  document.head.appendChild(style);
+  window.__v1571 = { style: style };
 })();
 
 </script>
