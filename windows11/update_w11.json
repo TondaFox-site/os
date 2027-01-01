@@ -1,11 +1,15 @@
 {
+  "apps": [],
   "product": "Windows 11 Pro Simulator",
-  "version": "11.2.28.01",
-  "title": "Oprava popisků a problikávání lišty",
-  "releaseDate": "2026-12-31",
+  "releaseDate": "2027-01-01",
   "releaseNotes": [
-    "Popisky aplikací na ploše už nemají černé průhledné pozadí",
-    "Opravené problikávání duplicitní horní lišty Soubor/Domů ve Wordu a dalších aplikacích"
+    "Názvy aplikací na ploše mají jemný stín jako v pravých Windows, bez černého pozadí",
+    "Nastavení vypadá jako pravé Windows 11 a nikde není bez vzhledu",
+    "Průzkumník ukazuje prostě jen normální soubory bez nápovědných textů",
+    "Opravený hlavní panel (neproblikává, hodiny celé) a Start s Doporučeným",
+    "Pravé vyhledávání v Edge přes Wikipedii a opravené ikony aplikací",
+    "Při přihlášení se ukazuje načítací animace a Windows Update má jedno tlačítko"
   ],
-  "apps": []
+  "title": "Co nejvíc jako pravé Windows",
+  "version": "11.2.29.00"
 }
